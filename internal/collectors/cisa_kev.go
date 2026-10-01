@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 
@@ -20,13 +20,13 @@ var (
 // CISAKEVCollector collects Known Exploited Vulnerabilities from CISA
 type CISAKEVCollector struct {
 	logger     *logging.Logger
-	httpClient *security.HardenedHTTPClient
+	httpClient *httpclient.HardenedHTTPClient
 }
 
 // NewCISAKEVCollector creates a new CISA KEV collector
 func NewCISAKEVCollector(logger *logging.Logger) *CISAKEVCollector {
 	// Create hardened HTTP client with retry and logging
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 30 * time.Second
 	httpConfig.RetryConfig.MaxAttempts = 3
@@ -34,7 +34,7 @@ func NewCISAKEVCollector(logger *logging.Logger) *CISAKEVCollector {
 
 	return &CISAKEVCollector{
 		logger:     logger,
-		httpClient: security.NewHardenedHTTPClient(httpConfig),
+		httpClient: httpclient.NewHardenedHTTPClient(httpConfig),
 	}
 }
 

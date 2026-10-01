@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 
@@ -20,14 +20,14 @@ var (
 // GitHubCollector collects security advisories from GitHub
 type GitHubCollector struct {
 	logger     *logging.Logger
-	httpClient *security.HardenedHTTPClient
+	httpClient *httpclient.HardenedHTTPClient
 	token      string // Optional GitHub token for higher rate limits
 }
 
 // NewGitHubCollector creates a new GitHub collector
 func NewGitHubCollector(logger *logging.Logger, token string) *GitHubCollector {
 	// Create hardened HTTP client with retry and logging
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 30 * time.Second
 	httpConfig.RetryConfig.MaxAttempts = 3
@@ -41,7 +41,7 @@ func NewGitHubCollector(logger *logging.Logger, token string) *GitHubCollector {
 
 	return &GitHubCollector{
 		logger:     logger,
-		httpClient: security.NewHardenedHTTPClient(httpConfig),
+		httpClient: httpclient.NewHardenedHTTPClient(httpConfig),
 		token:      token,
 	}
 }

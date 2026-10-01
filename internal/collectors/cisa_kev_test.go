@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 )
 
 func TestNewCISAKEVCollector(t *testing.T) {
@@ -79,10 +79,10 @@ func TestCISAKEVCollector_Collect_Success(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCISAKEVCollector(logger)
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	// Override API URL for testing
 	originalURL := CISAKEVAPIURL
@@ -142,10 +142,10 @@ func TestCISAKEVCollector_Collect_HTTPError(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCISAKEVCollector(logger)
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := CISAKEVAPIURL
 	defer func() { CISAKEVAPIURL = originalURL }()
@@ -266,10 +266,10 @@ func TestCISAKEVCollector_Collect_FiltersOldKEVs(t *testing.T) {
 	defer server.Close()
 
 	collector := NewCISAKEVCollector(logger)
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := CISAKEVAPIURL
 	defer func() { CISAKEVAPIURL = originalURL }()

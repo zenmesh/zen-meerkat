@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 )
 
 func TestNewNVDCollector(t *testing.T) {

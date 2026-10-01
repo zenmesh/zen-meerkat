@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 )
 
 func TestNewGitHubCollector(t *testing.T) {
@@ -87,10 +87,10 @@ func TestGitHubCollector_Collect_Success(t *testing.T) {
 	defer server.Close()
 
 	collector := NewGitHubCollector(logger, "")
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := GitHubAdvisoriesURL
 	defer func() { GitHubAdvisoriesURL = originalURL }()
@@ -144,10 +144,10 @@ func TestGitHubCollector_Collect_WithToken(t *testing.T) {
 	defer server.Close()
 
 	collector := NewGitHubCollector(logger, token)
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := GitHubAdvisoriesURL
 	defer func() { GitHubAdvisoriesURL = originalURL }()
@@ -242,10 +242,10 @@ func TestGitHubCollector_Collect_HTTPError(t *testing.T) {
 	defer server.Close()
 
 	collector := NewGitHubCollector(logger, "")
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := GitHubAdvisoriesURL
 	defer func() { GitHubAdvisoriesURL = originalURL }()
@@ -270,10 +270,10 @@ func TestGitHubCollector_Collect_InvalidJSON(t *testing.T) {
 	defer server.Close()
 
 	collector := NewGitHubCollector(logger, "")
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	collector.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	collector.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := GitHubAdvisoriesURL
 	defer func() { GitHubAdvisoriesURL = originalURL }()

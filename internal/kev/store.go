@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/observability"
 )
 

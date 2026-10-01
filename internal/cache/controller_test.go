@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 

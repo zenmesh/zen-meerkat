@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 )
 
 var (
@@ -21,7 +21,7 @@ var (
 // EPSSEnricher enriches threat events with EPSS scores
 type EPSSEnricher struct {
 	logger     *logging.Logger
-	httpClient *security.HardenedHTTPClient
+	httpClient *httpclient.HardenedHTTPClient
 	cache      map[string]float64 // CVE ID -> EPSS score cache
 	lastFetch  time.Time
 	cacheTTL   time.Duration
@@ -46,7 +46,7 @@ type EPSSResponse struct {
 // NewEPSSEnricher creates a new EPSS enricher
 func NewEPSSEnricher(logger *logging.Logger) *EPSSEnricher {
 	// Create hardened HTTP client with retry and logging
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 60 * time.Second // EPSS dataset can be large
 	httpConfig.RetryConfig.MaxAttempts = 3
@@ -54,7 +54,7 @@ func NewEPSSEnricher(logger *logging.Logger) *EPSSEnricher {
 
 	return &EPSSEnricher{
 		logger:     logger,
-		httpClient: security.NewHardenedHTTPClient(httpConfig),
+		httpClient: httpclient.NewHardenedHTTPClient(httpConfig),
 		cache:      make(map[string]float64),
 		cacheTTL:   24 * time.Hour, // Refresh daily
 	}

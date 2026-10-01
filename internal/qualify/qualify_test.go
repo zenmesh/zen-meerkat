@@ -20,8 +20,16 @@ func TestReceiptBindsGenerationAndPass(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
 	rec := Run(mux, "test")
-	if rec.Product != "zen-meerkat" || rec.Generation == "" || rec.OperationDigest == "" {
+	if rec.Product != "zen-meerkat" || rec.Generation == "" || rec.Digests["operation-registry"] == "" {
 		t.Fatalf("receipt identity incomplete: %+v", rec)
+	}
+	// The shared envelope validates (version law) and its canonical digest
+	// is computable.
+	if err := rec.Validate(); err != nil {
+		t.Fatalf("shared envelope validation: %v", err)
+	}
+	if _, err := rec.Digest(); err != nil {
+		t.Fatalf("shared canonical digest: %v", err)
 	}
 	if strings.HasPrefix(rec.Generation, "unknown") {
 		t.Log("generation unknown in test build (no vcs) — acceptable")

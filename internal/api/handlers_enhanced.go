@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 	"github.com/kube-zen/zen-meerkat/internal/observability"
 )

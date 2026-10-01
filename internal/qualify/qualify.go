@@ -22,27 +22,17 @@ import (
 	"runtime/debug"
 	"sort"
 	"strings"
-	"time"
+
+	"github.com/zenmesh/zen-sdk/pkg/qualreceipt"
 )
 
-// Receipt is the durable qualification artifact.
-type Receipt struct {
-	Product         string            `json:"product"`
-	Generation      string            `json:"generation"`
-	OperationDigest string            `json:"operationDigest"`
-	Environment     string            `json:"environment"`
-	At              string            `json:"at"`
-	Checks          []Check           `json:"checks"`
-	Pass            bool              `json:"pass"`
-	Evidence        map[string]string `json:"evidence,omitempty"`
-}
+// Receipt is the SHARED qualification envelope (zen-sdk pkg/qualreceipt);
+// product semantics (the operation registry, its digest, the battery)
+// stay here. The registry digest rides as a named Digests entry.
+type Receipt = qualreceipt.Receipt
 
-// Check is one law battery result.
-type Check struct {
-	Name   string `json:"name"`
-	Pass   bool   `json:"pass"`
-	Detail string `json:"detail,omitempty"`
-}
+// Check aliases the shared check shape.
+type Check = qualreceipt.Check
 
 // Operation is one entry of the canonical operation surface.
 type Operation struct {
@@ -178,13 +168,14 @@ func RunWith(t Transport, environment string) Receipt {
 		}
 	}
 	return Receipt{
-		Product:         "zen-meerkat",
-		Generation:      Generation(),
-		OperationDigest: OperationDigest(),
-		Environment:     environment,
-		At:              time.Now().UTC().Format(time.RFC3339),
-		Checks:          checks,
-		Pass:            pass,
+		Version:     qualreceipt.Version,
+		Product:     "zen-meerkat",
+		Generation:  Generation(),
+		At:          qualreceipt.Now(),
+		Environment: environment,
+		Digests:     map[string]string{"operation-registry": OperationDigest()},
+		Checks:      checks,
+		Pass:        pass,
 	}
 }
 

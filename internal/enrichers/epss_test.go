@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
-	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/httpclient"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 )
 
 func TestNewEPSSEnricher(t *testing.T) {
@@ -142,10 +142,10 @@ func TestEPSSEnricher_FetchEPSSData_JSON(t *testing.T) {
 
 	enricher := NewEPSSEnricher(logger)
 	// Create test-friendly HardenedHTTPClient
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	enricher.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	enricher.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	// Override API URL for testing
 	originalURL := EPSSAPIURL
@@ -188,10 +188,10 @@ CVE-2024-9999,0.25,0.60,2024-01-01`))
 
 	enricher := NewEPSSEnricher(logger)
 	// Create test-friendly HardenedHTTPClient
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	enricher.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	enricher.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	// Override API URL for testing
 	originalURL := EPSSAPIURL
@@ -232,10 +232,10 @@ func TestEPSSEnricher_FetchEPSSData_HTTPError(t *testing.T) {
 
 	enricher := NewEPSSEnricher(logger)
 	// Create test-friendly HardenedHTTPClient
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	enricher.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	enricher.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	// Override API URL for testing
 	originalURL := EPSSAPIURL
@@ -293,10 +293,10 @@ func TestEPSSEnricher_CacheStaleness(t *testing.T) {
 	}))
 	defer server.Close()
 
-	httpConfig := security.DefaultHTTPClientConfig()
+	httpConfig := httpclient.DefaultHTTPClientConfig()
 	httpConfig.Logger = logger
 	httpConfig.Timeout = 5 * time.Second
-	enricher.httpClient = security.NewHardenedHTTPClient(httpConfig)
+	enricher.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
 	originalURL := EPSSAPIURL
 	defer func() { EPSSAPIURL = originalURL }()

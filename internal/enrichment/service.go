@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kube-zen/shared/logging"
 	"github.com/kube-zen/zen-meerkat/internal/kev"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 	"github.com/kube-zen/zen-meerkat/internal/observability"
 	"github.com/kube-zen/zen-meerkat/internal/policy"

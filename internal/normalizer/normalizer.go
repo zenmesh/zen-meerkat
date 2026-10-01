@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kube-zen/shared/logging"
 	"github.com/kube-zen/zen-meerkat/internal/enrichers"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 
