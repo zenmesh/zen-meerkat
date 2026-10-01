@@ -40,6 +40,13 @@ intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches it
 Stateful (Postgres/CockroachDB store + Redis cache). Migrations exist
 (`migrations/`). Backup/restore follows the DB, not the process.
 
+## Feed currentness (H262 item 18)
+Every feed (NVD, CISA KEV, GHSA, EPSS) resolves to exactly one honest state
+via `internal/currentness`: CURRENT / STALE / UNAVAILABLE / AUTH_BLOCKED /
+RATE_LIMITED / UNKNOWN. Failure always wins over fresh data (a failed
+refresh is UNAVAILABLE even with a fresh prior success); stale threat data
+is never presented as current.
+
 ## Current status (honest)
 Imported verbatim from the kube-zenold archive; all 8 test packages green at
 import. The `github.com/kube-zen/shared` replace directive pins the archive
