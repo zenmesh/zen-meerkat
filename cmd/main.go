@@ -1,0 +1,319 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/go-redis/redis/v8"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/api"
+	"github.com/kube-zen/zen-meerkat/internal/cache"
+	"github.com/kube-zen/zen-meerkat/internal/collectors"
+	"github.com/kube-zen/zen-meerkat/internal/enrichers"
+	"github.com/kube-zen/zen-meerkat/internal/enrichment"
+	"github.com/kube-zen/zen-meerkat/internal/kev"
+	"github.com/kube-zen/zen-meerkat/internal/migrations"
+	"github.com/kube-zen/zen-meerkat/internal/normalizer"
+	"github.com/kube-zen/zen-meerkat/internal/policy"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+)
+
+func main() {
+	// Initialize logger
+	logger := logging.NewLogger("zen-meerkat")
+	ctx := context.Background()
+
+	logger.Info(ctx, "Starting zen-meerkat service", logging.Op("startup"))
+
+	// Get configuration from environment
+	port := getEnv("PORT", "8080")
+	metricsPort := getEnv("METRICS_PORT", "9090")
+	redisURL := getEnv("REDIS_URL", "redis-saas:6379")
+	redisPassword := getEnv("REDIS_PASSWORD", "")
+	crdbDSN := getEnv("CRDB_DSN", "")
+	nvdAPIKey := getEnv("NVD_API_KEY", "")
+	githubToken := getEnv("GITHUB_TOKEN", "")
+	pollInterval := getEnvInt("POLL_INTERVAL_HOURS", 1)
+
+	if crdbDSN == "" {
+		logger.Fatal(ctx, "CRDB_DSN environment variable required", nil, logging.Op("startup"))
+	}
+
+	// Initialize Redis client
+	redisOpts := &redis.Options{
+		Addr: redisURL,
+	}
+	if redisPassword != "" {
+		redisOpts.Password = redisPassword
+	}
+	redisClient := redis.NewClient(redisOpts)
+	defer redisClient.Close()
+
+	// Test Redis connection
+	if err := redisClient.Ping(ctx).Err(); err != nil {
+		logger.Fatal(ctx, "Failed to connect to Redis", err, logging.Op("startup"), logging.String("url", redisURL))
+	}
+	logger.Info(ctx, "Connected to Redis", logging.Op("startup"), logging.String("url", redisURL))
+
+	// Initialize CockroachDB connection
+	dbPool, err := pgxpool.New(ctx, crdbDSN)
+	if err != nil {
+		logger.Fatal(ctx, "Failed to connect to CockroachDB", err, logging.Op("startup"))
+	}
+	defer dbPool.Close()
+
+	// Test database connection
+	if err := dbPool.Ping(ctx); err != nil {
+		logger.Fatal(ctx, "Failed to ping CockroachDB", err, logging.Op("startup"))
+	}
+	logger.Info(ctx, "Connected to CockroachDB", logging.Op("startup"))
+
+	// Run database migrations
+	migrationRunner := migrations.NewRunner(logger, dbPool)
+	if err := migrationRunner.Apply(ctx); err != nil {
+		logger.Fatal(ctx, "Failed to apply database migrations", err, logging.Op("startup"))
+	}
+	logger.Info(ctx, "Database migrations applied successfully", logging.Op("startup"))
+
+	// Initialize components
+	store := api.NewStore(logger, dbPool)
+	collectorRegistry := collectors.NewRegistry()
+
+	// Register collectors
+	nvdCollector := collectors.NewNVDCollector(logger, nvdAPIKey)
+	kevCollector := collectors.NewCISAKEVCollector(logger)
+	githubCollector := collectors.NewGitHubCollector(logger, githubToken)
+
+	collectorRegistry.Register(nvdCollector)
+	collectorRegistry.Register(kevCollector)
+	collectorRegistry.Register(githubCollector)
+
+	logger.Info(ctx, "Registered collectors", logging.Op("startup"), logging.Int("count", len(collectorRegistry.GetAll())))
+
+	// Initialize processing pipeline
+	norm := normalizer.NewNormalizer(logger)
+	policyEngine := policy.NewEngine(logger)
+	cacheController := cache.NewController(logger, redisClient)
+
+	// Initialize enrichment components
+	epssEnricher := enrichers.NewEPSSEnricher(logger)
+	kevStore := kev.NewStore(logger, dbPool, redisClient)
+	enrichmentService := enrichment.NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+
+	// Initialize API handler
+	apiHandler := api.NewHandler(logger, store)
+	apiHandler.SetEnrichmentService(enrichmentService)
+
+	// Start API server with trace propagation middleware
+	mux := http.NewServeMux()
+
+	// Wrap handlers with trace propagation middleware
+	traceMiddleware := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			// Extract trace context from headers (W3C TraceContext or custom)
+			ctx := r.Context()
+
+			// Try W3C TraceContext first
+			traceparent := r.Header.Get("Traceparent")
+			if traceparent != "" && len(traceparent) > 36 {
+				traceID := traceparent[3:35] // Extract trace ID (32 hex chars)
+				ctx = logging.WithTraceID(ctx, traceID)
+			}
+
+			// Fallback to X-Trace-ID
+			if logging.GetTraceID(ctx) == "" {
+				traceID := r.Header.Get("X-Trace-ID")
+				if traceID != "" {
+					ctx = logging.WithTraceID(ctx, traceID)
+				}
+			}
+
+			// Fallback to X-Request-ID
+			if logging.GetTraceID(ctx) == "" {
+				requestID := r.Header.Get("X-Request-ID")
+				if requestID != "" {
+					ctx = logging.WithTraceID(ctx, requestID)
+					ctx = logging.WithRequestID(ctx, requestID)
+				}
+			}
+
+			// Set trace headers in response
+			if traceID := logging.GetTraceID(ctx); traceID != "" {
+				w.Header().Set("X-Trace-ID", traceID)
+				w.Header().Set("Traceparent", "00-"+traceID+"-0000000000000000-01")
+			}
+
+			next(w, r.WithContext(ctx))
+		}
+	}
+
+	mux.HandleFunc("/health", traceMiddleware(apiHandler.Health))
+	mux.HandleFunc("/api/v1/threat-events", traceMiddleware(apiHandler.GetThreatEvents))
+	mux.HandleFunc("/api/v1/threat-events/search", traceMiddleware(apiHandler.SearchThreatEvents))
+	mux.HandleFunc("/api/v1/threat-events/", traceMiddleware(apiHandler.GetThreatEvent))
+	mux.HandleFunc("/api/v1/collectors/status", traceMiddleware(apiHandler.GetCollectorStatus))
+	mux.HandleFunc("/api/v1/collectors/run", traceMiddleware(apiHandler.TriggerCollection))
+	mux.HandleFunc("/api/v1/enrich/cves", traceMiddleware(apiHandler.EnrichCVEs))
+
+	srv := &http.Server{
+		Addr:    fmt.Sprintf(":%s", port),
+		Handler: mux,
+	}
+
+	go func() {
+		logger.Info(ctx, "API server starting", logging.Op("startup"), logging.String("port", port))
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Fatal(ctx, "API server failed", err, logging.Op("startup"))
+		}
+	}()
+
+	// Start metrics server
+	go func() {
+		metricsMux := http.NewServeMux()
+		metricsMux.Handle("/metrics", promhttp.Handler())
+
+		logger.Info(ctx, "Metrics server starting", logging.Op("startup"), logging.String("port", metricsPort))
+
+		if err := http.ListenAndServe(fmt.Sprintf(":%s", metricsPort), metricsMux); err != nil {
+			logger.Error(ctx, "Metrics server failed", err, logging.Op("startup"))
+		}
+	}()
+
+	// Start collection loop
+	go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, store, pollInterval)
+
+	// Wait for shutdown signal
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	<-sigChan
+
+	logger.Info(ctx, "Shutdown signal received, stopping...", logging.Op("shutdown"))
+
+	// Graceful shutdown
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error(shutdownCtx, "Server shutdown failed", err, logging.Op("shutdown"))
+	}
+
+	logger.Info(shutdownCtx, "Shutdown complete", logging.Op("shutdown"))
+}
+
+// runCollectionLoop runs the collection loop
+func runCollectionLoop(ctx context.Context, logger *logging.Logger,
+	registry *collectors.Registry, norm *normalizer.Normalizer,
+	engine *policy.Engine, cacheCtrl *cache.Controller,
+	store *api.Store, intervalHours int) {
+
+	ticker := time.NewTicker(time.Duration(intervalHours) * time.Hour)
+	defer ticker.Stop()
+
+	// Run immediately on startup
+	runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+		}
+	}
+}
+
+// runCollection executes one collection cycle with status tracking
+func runCollection(ctx context.Context, logger *logging.Logger,
+	registry *collectors.Registry, norm *normalizer.Normalizer,
+	engine *policy.Engine, cacheCtrl *cache.Controller,
+	store *api.Store) {
+
+	logger.Info(ctx, "Starting collection cycle...", logging.Op("collection"))
+	start := time.Now()
+
+	// Collect from all sources
+	events, err := registry.CollectAll(ctx)
+	if err != nil {
+		logger.Error(ctx, "Collection failed", err, logging.Op("collection"))
+		// Record failed run
+		duration := time.Since(start)
+		store.RecordCollectorRun(ctx, "all", "failed", 0, 0, int(duration.Milliseconds()), err.Error())
+		return
+	}
+
+	if len(events) == 0 {
+		logger.Info(ctx, "No new events collected", logging.Op("collection"))
+		duration := time.Since(start)
+		store.RecordCollectorRun(ctx, "all", "success", 0, 0, int(duration.Milliseconds()), "")
+		return
+	}
+
+	logger.Info(ctx, "Collected events", logging.Op("collection"), logging.Int("count", len(events)))
+
+	// Normalize and deduplicate (with EPSS enrichment)
+	normalized, err := norm.Normalize(ctx, events)
+	if err != nil {
+		logger.Error(ctx, "Normalization failed", err, logging.Op("collection"))
+		duration := time.Since(start)
+		store.RecordCollectorRun(ctx, "all", "partial", len(events), 0, int(duration.Milliseconds()), err.Error())
+		return
+	}
+
+	// Apply policy rules
+	engine.ProcessBatch(normalized)
+
+	// Store in database
+	if err := store.Store(ctx, normalized); err != nil {
+		logger.Error(ctx, "Storage failed", err, logging.Op("collection"))
+		duration := time.Since(start)
+		store.RecordCollectorRun(ctx, "all", "partial", len(events), len(normalized), int(duration.Milliseconds()), err.Error())
+		return
+	}
+
+	// Trigger cache invalidations
+	cacheErrors := 0
+	for _, event := range normalized {
+		if err := cacheCtrl.Invalidate(ctx, event); err != nil {
+			logger.Error(ctx, "Cache invalidation failed", err, logging.Op("collection"), logging.String("event", event.ID))
+			cacheErrors++
+		}
+	}
+
+	duration := time.Since(start)
+	status := "success"
+	if cacheErrors > 0 {
+		status = "partial"
+	}
+
+	store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), "")
+
+	logger.Info(ctx, "Collection cycle complete",
+		logging.Op("collection"),
+		logging.Int("events_collected", len(events)),
+		logging.Int("events_stored", len(normalized)),
+		logging.Duration("duration", duration),
+		logging.Int("cache_errors", cacheErrors))
+}
+
+func getEnv(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+func getEnvInt(key string, defaultValue int) int {
+	if value := os.Getenv(key); value != "" {
+		var i int
+		if _, err := fmt.Sscanf(value, "%d", &i); err == nil {
+			return i
+		}
+	}
+	return defaultValue
+}

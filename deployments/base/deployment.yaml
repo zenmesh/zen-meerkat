@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zen-meerkat
+  namespace: zen-saas
+  labels:
+    app: zen-meerkat
+    component: threat-intelligence
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zen-meerkat
+  template:
+    metadata:
+      labels:
+        app: zen-meerkat
+        component: threat-intelligence
+    spec:
+      containers:
+      - name: zen-meerkat
+        image: kubezen/zen-meerkat:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: PORT
+          value: "8080"
+        - name: METRICS_PORT
+          value: "9090"
+        - name: REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: zen-shared
+              key: REDIS_URL
+        - name: CRDB_DSN
+          valueFrom:
+            secretKeyRef:
+              name: zen-shared
+              key: CRDB_DSN
+        - name: POLL_INTERVAL_HOURS
+          value: "1"
+        - name: NVD_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: zen-meerkat-secrets
+              key: NVD_API_KEY
+              optional: true
+        - name: GITHUB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: zen-meerkat-secrets
+              key: GITHUB_TOKEN
+              optional: true
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "10m"
+          limits:
+            memory: "256Mi"
+            cpu: "100m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: zen-meerkat
+  namespace: zen-saas
+  labels:
+    app: zen-meerkat
+spec:
+  selector:
+    app: zen-meerkat
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http
+  - port: 9090
+    targetPort: 9090
+    name: metrics
+  type: ClusterIP
+
