@@ -34,20 +34,20 @@ type Service struct {
 
 // EnrichedCVE represents an enriched CVE with EPSS, KEV, and metadata
 type EnrichedCVE struct {
-	CVE         string                 `json:"cve"`
-	EPSS        float64                `json:"epss"`
-	EPSSPercentile float64             `json:"epss_percentile,omitempty"`
-	IsKEV       bool                   `json:"is_kev"`
-	KEVRecord   *kev.KEVRecord         `json:"kev_record,omitempty"`
-	CVSS        float64                `json:"cvss"`
-	Severity    string                 `json:"severity"`
-	RiskScore   float64                `json:"risk_score"`
-	Title       string                 `json:"title,omitempty"`
-	Description string                 `json:"description,omitempty"`
-	References  []string               `json:"references,omitempty"`
-	Published   string                 `json:"published,omitempty"`
-	Updated     string                 `json:"updated,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	CVE            string                 `json:"cve"`
+	EPSS           float64                `json:"epss"`
+	EPSSPercentile float64                `json:"epss_percentile,omitempty"`
+	IsKEV          bool                   `json:"is_kev"`
+	KEVRecord      *kev.KEVRecord         `json:"kev_record,omitempty"`
+	CVSS           float64                `json:"cvss"`
+	Severity       string                 `json:"severity"`
+	RiskScore      float64                `json:"risk_score"`
+	Title          string                 `json:"title,omitempty"`
+	Description    string                 `json:"description,omitempty"`
+	References     []string               `json:"references,omitempty"`
+	Published      string                 `json:"published,omitempty"`
+	Updated        string                 `json:"updated,omitempty"`
+	Metadata       map[string]interface{} `json:"metadata,omitempty"`
 }
 
 // NewService creates a new enrichment service
@@ -167,13 +167,13 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 
 // cveMetadata represents metadata from threat_events table
 type cveMetadata struct {
-	CVSS       float64
-	Severity   string
-	Title      string
+	CVSS        float64
+	Severity    string
+	Title       string
 	Description string
-	References []string
-	Published  time.Time
-	Updated    time.Time
+	References  []string
+	Published   time.Time
+	Updated     time.Time
 }
 
 // getMetadataFromDB retrieves CVE metadata from threat_events table
@@ -208,16 +208,15 @@ func (s *Service) getMetadataFromDB(ctx context.Context, cveIDs []string) (map[s
 		}
 
 		metadata[cveID] = &cveMetadata{
-			CVSS:       cvss,
-			Severity:   severity,
-			Title:      title,
+			CVSS:        cvss,
+			Severity:    severity,
+			Title:       title,
 			Description: description,
-			References: references,
-			Published:  published,
-			Updated:    updated,
+			References:  references,
+			Published:   published,
+			Updated:     updated,
 		}
 	}
 
 	return metadata, nil
 }
-

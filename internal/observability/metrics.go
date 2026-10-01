@@ -58,7 +58,7 @@ var (
 		},
 		[]string{"collector", "status"},
 	)
-	
+
 	CollectorDurationSeconds = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "meerkat_collector_duration_seconds",
@@ -67,7 +67,7 @@ var (
 		},
 		[]string{"collector"},
 	)
-	
+
 	CollectorEventsCollected = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "meerkat_collector_events_collected_total",
@@ -75,7 +75,7 @@ var (
 		},
 		[]string{"collector"},
 	)
-	
+
 	CollectorErrorsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "meerkat_collector_errors_total",
@@ -83,7 +83,7 @@ var (
 		},
 		[]string{"collector", "error_type"},
 	)
-	
+
 	// Threat events metrics
 	ThreatEventsStoredTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -92,7 +92,7 @@ var (
 		},
 		[]string{"source", "severity"},
 	)
-	
+
 	ThreatEventsBySeverity = promauto.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name: "meerkat_threat_events_by_severity",
@@ -100,14 +100,14 @@ var (
 		},
 		[]string{"severity"},
 	)
-	
+
 	ThreatEventsKEVTotal = promauto.NewGauge(
 		prometheus.GaugeOpts{
 			Name: "meerkat_threat_events_kev_total",
 			Help: "Current count of Known Exploited Vulnerabilities",
 		},
 	)
-	
+
 	// EPSS metrics
 	EPSSEnrichedTotal = promauto.NewCounter(
 		prometheus.CounterOpts{
@@ -115,14 +115,14 @@ var (
 			Help: "Total number of CVEs enriched with EPSS scores",
 		},
 	)
-	
+
 	EPSSCacheSize = promauto.NewGauge(
 		prometheus.GaugeOpts{
 			Name: "meerkat_epss_cache_size",
 			Help: "Number of EPSS scores in cache",
 		},
 	)
-	
+
 	EPSSFetchDurationSeconds = promauto.NewHistogram(
 		prometheus.HistogramOpts{
 			Name:    "meerkat_epss_fetch_duration_seconds",
@@ -130,7 +130,7 @@ var (
 			Buckets: []float64{1, 5, 10, 30, 60, 120},
 		},
 	)
-	
+
 	// Cache invalidation metrics
 	CacheInvalidationsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -139,7 +139,7 @@ var (
 		},
 		[]string{"mode", "reason"},
 	)
-	
+
 	CacheKeysInvalidatedTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "meerkat_cache_keys_invalidated_total",
@@ -147,7 +147,7 @@ var (
 		},
 		[]string{"namespace"},
 	)
-	
+
 	// API metrics
 	APIRequestsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -156,7 +156,7 @@ var (
 		},
 		[]string{"method", "endpoint", "status"},
 	)
-	
+
 	APIRequestDurationSeconds = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "meerkat_api_request_duration_seconds",
@@ -165,7 +165,7 @@ var (
 		},
 		[]string{"method", "endpoint"},
 	)
-	
+
 	// Database metrics
 	DatabaseQueriesTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -174,7 +174,7 @@ var (
 		},
 		[]string{"operation", "status"},
 	)
-	
+
 	DatabaseQueryDurationSeconds = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
 			Name:    "meerkat_database_query_duration_seconds",
@@ -183,7 +183,7 @@ var (
 		},
 		[]string{"operation"},
 	)
-	
+
 	// Health check metrics
 	HealthCheckStatus = promauto.NewGaugeVec(
 		prometheus.GaugeOpts{
@@ -193,4 +193,3 @@ var (
 		[]string{"component"},
 	)
 )
-

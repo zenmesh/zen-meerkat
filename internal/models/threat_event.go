@@ -4,29 +4,29 @@ import "time"
 
 // ThreatEvent represents a normalized threat/CVE event
 type ThreatEvent struct {
-	ID          string    `json:"id" db:"id"`                     // CVE-2024-12345 or internal ID
-	Source      string    `json:"source" db:"source"`             // NVD, CISA_KEV, GITHUB_ADVISORY
-	Type        string    `json:"type" db:"type"`                 // CVE, KEV, ADVISORY
-	Severity    string    `json:"severity" db:"severity"`         // critical, high, medium, low
-	CVSS        float64   `json:"cvss" db:"cvss"`                 // 0.0-10.0
-	EPSS        float64   `json:"epss" db:"epss"`                 // 0.0-1.0 (exploit prediction)
-	IsKEV       bool      `json:"is_kev" db:"is_kev"`             // CISA Known Exploited Vulnerability
-	Title       string    `json:"title" db:"title"`               // Short description
-	Description string    `json:"description" db:"description"`   // Full description
-	References  []string  `json:"references" db:"references"`     // URLs
-	Published   time.Time `json:"published" db:"published"`       // Original publication date
-	Updated     time.Time `json:"updated" db:"updated"`           // Last update date
-	IngestedAt  time.Time `json:"ingested_at" db:"ingested_at"`   // When we ingested it
-	
+	ID          string    `json:"id" db:"id"`                   // CVE-2024-12345 or internal ID
+	Source      string    `json:"source" db:"source"`           // NVD, CISA_KEV, GITHUB_ADVISORY
+	Type        string    `json:"type" db:"type"`               // CVE, KEV, ADVISORY
+	Severity    string    `json:"severity" db:"severity"`       // critical, high, medium, low
+	CVSS        float64   `json:"cvss" db:"cvss"`               // 0.0-10.0
+	EPSS        float64   `json:"epss" db:"epss"`               // 0.0-1.0 (exploit prediction)
+	IsKEV       bool      `json:"is_kev" db:"is_kev"`           // CISA Known Exploited Vulnerability
+	Title       string    `json:"title" db:"title"`             // Short description
+	Description string    `json:"description" db:"description"` // Full description
+	References  []string  `json:"references" db:"references"`   // URLs
+	Published   time.Time `json:"published" db:"published"`     // Original publication date
+	Updated     time.Time `json:"updated" db:"updated"`         // Last update date
+	IngestedAt  time.Time `json:"ingested_at" db:"ingested_at"` // When we ingested it
+
 	// Component mapping
 	Components []string `json:"components" db:"components"` // [kubernetes, docker, nginx, etc.]
-	
+
 	// Actions determined by policy engine
 	Actions []string `json:"actions" db:"actions"` // [cache_purge, brain_update, ui_banner]
-	
+
 	// Scoring
 	RiskScore float64 `json:"risk_score" db:"risk_score"` // 0.0-100.0
-	
+
 	// Metadata
 	RawData  string `json:"raw_data,omitempty" db:"raw_data"` // Original JSON
 	Checksum string `json:"checksum" db:"checksum"`           // For deduplication
@@ -46,9 +46,9 @@ type ThreatEventSummary struct {
 
 // CacheInvalidationRequest for Redis operations
 type CacheInvalidationRequest struct {
-	Namespaces []string `json:"namespaces"` // [ai:retrieval:*, ai:answers:*, ui:prefetch:*]
-	Mode       string   `json:"mode"`       // hard_purge, ttl_cut, background_refresh
-	Reason     string   `json:"reason"`     // CVE-2024-12345
+	Namespaces []string  `json:"namespaces"` // [ai:retrieval:*, ai:answers:*, ui:prefetch:*]
+	Mode       string    `json:"mode"`       // hard_purge, ttl_cut, background_refresh
+	Reason     string    `json:"reason"`     // CVE-2024-12345
 	Timestamp  time.Time `json:"timestamp"`
 }
 
@@ -78,4 +78,3 @@ type HealthStatus struct {
 	EventCount int64     `json:"event_count"`
 	Timestamp  time.Time `json:"timestamp"`
 }
-

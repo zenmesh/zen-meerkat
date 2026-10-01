@@ -355,4 +355,3 @@ func TestService_EnrichCVEs_RiskScoreCalculation(t *testing.T) {
 		}
 	}
 }
-

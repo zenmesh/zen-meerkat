@@ -34,13 +34,13 @@ func (s *Store) GetRecent(ctx context.Context, limit int) ([]*models.ThreatEvent
 		ORDER BY published DESC
 		LIMIT $1
 	`
-	
+
 	rows, err := s.db.Query(ctx, query, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query failed: %w", err)
 	}
 	defer rows.Close()
-	
+
 	events := make([]*models.ThreatEvent, 0, limit)
 	for rows.Next() {
 		event := &models.ThreatEvent{}
@@ -55,10 +55,10 @@ func (s *Store) GetRecent(ctx context.Context, limit int) ([]*models.ThreatEvent
 			s.logger.Error(ctx, "Failed to scan row", err, logging.Op("get_recent"))
 			continue
 		}
-		
+
 		events = append(events, event)
 	}
-	
+
 	return events, nil
 }
 
@@ -71,7 +71,7 @@ func (s *Store) GetByID(ctx context.Context, id string) (*models.ThreatEvent, er
 		FROM threat_events
 		WHERE id = $1
 	`
-	
+
 	event := &models.ThreatEvent{}
 	err := s.db.QueryRow(ctx, query, id).Scan(
 		&event.ID, &event.Source, &event.Type, &event.Severity,
@@ -81,11 +81,11 @@ func (s *Store) GetByID(ctx context.Context, id string) (*models.ThreatEvent, er
 		&event.Components, &event.Actions, &event.RiskScore,
 		&event.References, &event.RawData,
 	)
-	
+
 	if err != nil {
 		return nil, fmt.Errorf("query failed: %w", err)
 	}
-	
+
 	return event, nil
 }
 
@@ -100,13 +100,13 @@ func (s *Store) GetBySeverity(ctx context.Context, severity string, limit int) (
 		ORDER BY published DESC
 		LIMIT $2
 	`
-	
+
 	rows, err := s.db.Query(ctx, query, severity, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query failed: %w", err)
 	}
 	defer rows.Close()
-	
+
 	events := make([]*models.ThreatEvent, 0, limit)
 	for rows.Next() {
 		event := &models.ThreatEvent{}
@@ -121,10 +121,10 @@ func (s *Store) GetBySeverity(ctx context.Context, severity string, limit int) (
 			s.logger.Error(ctx, "Failed to scan row", err, logging.Op("get_by_severity"))
 			continue
 		}
-		
+
 		events = append(events, event)
 	}
-	
+
 	return events, nil
 }
 
@@ -133,9 +133,9 @@ func (s *Store) Store(ctx context.Context, events []*models.ThreatEvent) error {
 	if len(events) == 0 {
 		return nil
 	}
-	
+
 	s.logger.Info(ctx, "Storing threat events", logging.Op("store"), logging.Int("count", len(events)))
-	
+
 	// Use UPSERT to handle duplicates
 	query := `
 		INSERT INTO threat_events (
@@ -156,7 +156,7 @@ func (s *Store) Store(ctx context.Context, events []*models.ThreatEvent) error {
 			components = EXCLUDED.components,
 			checksum = EXCLUDED.checksum
 	`
-	
+
 	stored := 0
 	for _, event := range events {
 		_, err := s.db.Exec(ctx, query,
@@ -167,19 +167,19 @@ func (s *Store) Store(ctx context.Context, events []*models.ThreatEvent) error {
 			event.Components, event.Actions, event.RiskScore,
 			event.RawData, event.Checksum,
 		)
-		
+
 		if err != nil {
 			s.logger.Error(ctx, "Failed to store event", err, logging.Op("store"), logging.String("id", event.ID))
 			continue
 		}
 		stored++
 	}
-	
+
 	s.logger.Info(ctx, "Events stored successfully",
 		logging.Op("store"),
 		logging.Int("total", len(events)),
 		logging.Int("stored", stored))
-	
+
 	return nil
 }
 
@@ -191,7 +191,7 @@ func (s *Store) RecordCollectorRun(ctx context.Context, collectorName string, st
 			duration_ms, error_message, started_at, completed_at
 		) VALUES ($1, $2, $3, $4, $5, $6, NOW() - INTERVAL '1 second' * $5 / 1000, NOW())
 	`
-	
+
 	_, err := s.db.Exec(ctx, query, collectorName, status, eventsCollected, eventsStored, durationMs, errorMsg)
 	return err
 }
@@ -213,25 +213,25 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 		ORDER BY started_at DESC
 		LIMIT 50
 	`
-	
+
 	rows, err := s.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("query failed: %w", err)
 	}
 	defer rows.Close()
-	
+
 	runs := make([]map[string]interface{}, 0)
 	for rows.Next() {
 		var collectorName, status, errorMsg string
 		var eventsCollected, eventsStored, durationMs int
 		var startedAt, completedAt time.Time
-		
+
 		err := rows.Scan(&collectorName, &status, &eventsCollected, &eventsStored, &durationMs, &errorMsg, &startedAt, &completedAt)
 		if err != nil {
 			s.logger.Error(ctx, "Failed to scan collector run", err, logging.Op("get_collector_status"))
 			continue
 		}
-		
+
 		runs = append(runs, map[string]interface{}{
 			"collector_name":   collectorName,
 			"status":           status,
@@ -243,7 +243,7 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 			"completed_at":     completedAt,
 		})
 	}
-	
+
 	// Get event counts by severity
 	severityQuery := `
 		SELECT severity, COUNT(*) as count
@@ -251,7 +251,7 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 		WHERE ingested_at >= NOW() - INTERVAL '24 hours'
 		GROUP BY severity
 	`
-	
+
 	severityRows, err := s.db.Query(ctx, severityQuery)
 	if err == nil {
 		defer severityRows.Close()
@@ -263,17 +263,16 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 				severityCounts[severity] = count
 			}
 		}
-		
+
 		return map[string]interface{}{
 			"runs":            runs,
 			"severity_counts": severityCounts,
 			"total_runs":      len(runs),
 		}, nil
 	}
-	
+
 	return map[string]interface{}{
 		"runs":       runs,
 		"total_runs": len(runs),
 	}, nil
 }
-

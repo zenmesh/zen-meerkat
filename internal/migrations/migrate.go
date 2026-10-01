@@ -189,4 +189,3 @@ func (r *Runner) Apply(ctx context.Context) error {
 
 	return nil
 }
-

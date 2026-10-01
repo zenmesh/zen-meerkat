@@ -286,4 +286,3 @@ func TestGitHubCollector_Collect_InvalidJSON(t *testing.T) {
 		t.Error("expected error for invalid JSON")
 	}
 }
-

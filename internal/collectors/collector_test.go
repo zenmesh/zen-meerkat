@@ -9,9 +9,9 @@ import (
 
 // mockCollector is a test implementation of Collector
 type mockCollector struct {
-	name    string
-	events  []*models.ThreatEvent
-	err     error
+	name      string
+	events    []*models.ThreatEvent
+	err       error
 	callCount int
 }
 
@@ -201,4 +201,3 @@ func TestRegistry_CollectAll_NoCollectors(t *testing.T) {
 		t.Errorf("expected 0 events, got %d", len(allEvents))
 	}
 }
-

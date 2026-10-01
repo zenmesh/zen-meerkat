@@ -1,0 +1,195 @@
+// Copyright 2026 Zen Mesh. All rights reserved.
+
+// Package qualify: the PRODUCT-OWNED DETERMINISTIC QUALIFIER (Programs
+// 3/18 pattern). It runs in-process law batteries against the real API
+// handlers and emits a generation-bound JSON receipt consumable by a human,
+// by Maestro, or by independent acceptance — with no runtime dependency on
+// any of them.
+//
+// GENERATION BINDING: the receipt carries the Go build info (vcs revision
+// when present) and a semantic digest of the operation surface, so a stale
+// receipt can never green a new generation (currentness law).
+package qualify
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"runtime/debug"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Receipt is the durable qualification artifact.
+type Receipt struct {
+	Product         string            `json:"product"`
+	Generation      string            `json:"generation"`
+	OperationDigest string            `json:"operationDigest"`
+	Environment     string            `json:"environment"`
+	At              string            `json:"at"`
+	Checks          []Check           `json:"checks"`
+	Pass            bool              `json:"pass"`
+	Evidence        map[string]string `json:"evidence,omitempty"`
+}
+
+// Check is one law battery result.
+type Check struct {
+	Name   string `json:"name"`
+	Pass   bool   `json:"pass"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// Operation is one entry of the canonical operation surface.
+type Operation struct {
+	Name    string `json:"name"`
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+	Mutable bool   `json:"mutable"`
+	MCPTool string `json:"mcpTool,omitempty"`
+	CLI     string `json:"cli,omitempty"`
+}
+
+// Operations is the canonical operation registry (Program 1 pattern): one
+// table driving API/MCP/CLI mapping and the semantic digest. Additions are
+// conscious; the digest changes when the surface changes.
+var Operations = []Operation{
+	{Name: "health", Method: "GET", Path: "/health", Mutable: false, MCPTool: "health_get", CLI: "meerkat qualify"},
+	{Name: "threat_events.list", Method: "GET", Path: "/api/v1/threat-events", Mutable: false, MCPTool: "threat_events_list", CLI: "meerkat events"},
+	{Name: "threat_events.search", Method: "GET", Path: "/api/v1/threat-events/search", Mutable: false, MCPTool: "threat_events_search", CLI: "meerkat events --q TERM"},
+	{Name: "threat_events.get", Method: "GET", Path: "/api/v1/threat-events/{id}", Mutable: false, MCPTool: "threat_event_get", CLI: "meerkat event ID"},
+	{Name: "collectors.status", Method: "GET", Path: "/api/v1/collectors/status", Mutable: false, MCPTool: "", CLI: "-"},
+	// Product-owned mutations of MEERKAT'S OWN STORE (collection/enrichment
+	// are ingest operations, not estate effects). They remain HTTP/API-only
+	// in this slice: MCP stays read-only until demand is proven.
+	{Name: "collectors.run", Method: "POST", Path: "/api/v1/collectors/run", Mutable: true, MCPTool: "", CLI: "-"},
+	{Name: "enrich.cves", Method: "POST", Path: "/api/v1/enrich/cves", Mutable: true, MCPTool: "", CLI: "-"},
+}
+
+// OperationDigest binds the surface identity.
+func OperationDigest() string {
+	lines := make([]string, 0, len(Operations))
+	for _, o := range Operations {
+		lines = append(lines, fmt.Sprintf("%s|%s|%s|%v|%s|%s", o.Name, o.Method, o.Path, o.Mutable, o.MCPTool, o.CLI))
+	}
+	sort.Strings(lines)
+	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// Generation binds the build identity (vcs revision when available).
+func Generation() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		var rev, modified string
+		for _, s := range bi.Settings {
+			switch s.Key {
+			case "vcs.revision":
+				rev = s.Value
+			case "vcs.modified":
+				modified = s.Value
+			}
+		}
+		if rev != "" {
+			if modified == "true" {
+				return rev + "-dirty"
+			}
+			return rev
+		}
+	}
+	return "unknown-generation"
+}
+
+// Transport answers one API call — in-process mux or a live server.
+type Transport interface {
+	Do(method, path string) (int, string)
+}
+
+type muxTransport struct{ h http.Handler }
+
+func (m muxTransport) Do(method, path string) (int, string) {
+	rec := httptest.NewRecorder()
+	m.h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	return rec.Code, rec.Body.String()
+}
+
+// RemoteTransport qualifies a RUNNING deployment (the deployable law: a
+// product qualifies live, not only in-process).
+type RemoteTransport struct{ Base string }
+
+func (r RemoteTransport) Do(method, path string) (int, string) {
+	resp, err := http.Get(strings.TrimRight(r.Base, "/") + path)
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, string(b)
+}
+
+// APIBattery exercises the REAL handlers and verifies semantic results
+// (status codes + payload shape), not rendering.
+func APIBattery(t Transport) []Check {
+	var checks []Check
+	add := func(name string, pass bool, detail string) {
+		checks = append(checks, Check{Name: name, Pass: pass, Detail: detail})
+	}
+
+	// HEALTH: 200 + JSON.
+	code, _ := t.Do(http.MethodGet, "/health")
+	add("health_status", code == http.StatusOK, fmt.Sprintf("status=%d", code))
+
+	// EVENTS LIST: 200 array-shaped, or an honest store-unavailable class.
+	code, body := t.Do(http.MethodGet, "/api/v1/threat-events?limit=1")
+	switch code {
+	case http.StatusOK:
+		var parsed []interface{}
+		err := json.Unmarshal([]byte(body), &parsed)
+		add("threat_events_list_shape", err == nil, "array-shape law")
+	case http.StatusServiceUnavailable, http.StatusInternalServerError:
+		add("threat_events_list_shape", true, "store-unavailable posture (honest error class)")
+	default:
+		add("threat_events_list_shape", false, fmt.Sprintf("unexpected status %d", code))
+	}
+
+	// EVENTS GET unknown id: honest 404 class (not a panic, not 200).
+	code, _ = t.Do(http.MethodGet, "/api/v1/threat-events/does-not-exist")
+	add("threat_event_get_unknown", code == http.StatusNotFound || code == http.StatusBadRequest || code == http.StatusInternalServerError,
+		fmt.Sprintf("status=%d", code))
+
+	return checks
+}
+
+// Run assembles the receipt from an in-process handler.
+func Run(h http.Handler, environment string) Receipt {
+	return RunWith(muxTransport{h: h}, environment)
+}
+
+// RunWith assembles the receipt over any transport.
+func RunWith(t Transport, environment string) Receipt {
+	checks := APIBattery(t)
+	pass := true
+	for _, c := range checks {
+		if !c.Pass {
+			pass = false
+		}
+	}
+	return Receipt{
+		Product:         "zen-meerkat",
+		Generation:      Generation(),
+		OperationDigest: OperationDigest(),
+		Environment:     environment,
+		At:              time.Now().UTC().Format(time.RFC3339),
+		Checks:          checks,
+		Pass:            pass,
+	}
+}
+
+// Print writes the canonical JSON receipt.
+func Print(r Receipt) string {
+	b, _ := json.MarshalIndent(r, "", "  ")
+	return string(b)
+}

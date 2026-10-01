@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -18,13 +19,49 @@ import (
 	"github.com/kube-zen/zen-meerkat/internal/enrichers"
 	"github.com/kube-zen/zen-meerkat/internal/enrichment"
 	"github.com/kube-zen/zen-meerkat/internal/kev"
+	"github.com/kube-zen/zen-meerkat/internal/mcp"
 	"github.com/kube-zen/zen-meerkat/internal/migrations"
 	"github.com/kube-zen/zen-meerkat/internal/normalizer"
 	"github.com/kube-zen/zen-meerkat/internal/policy"
+	"github.com/kube-zen/zen-meerkat/internal/qualify"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "serve":
+			runServer()
+		case "qualify":
+			os.Exit(qualifyCmd(os.Args[2:]))
+		case "version":
+			fmt.Println("zen-meerkat", qualify.Generation())
+			os.Exit(0)
+		default:
+			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify --api URL | version\n", os.Args[1])
+			os.Exit(2)
+		}
+	}
+	runServer()
+}
+
+// qualifyCmd qualifies a RUNNING deployment over HTTP and prints the
+// generation-bound receipt. Exit 0 only on pass.
+func qualifyCmd(args []string) int {
+	fs := flag.NewFlagSet("qualify", flag.ContinueOnError)
+	base := fs.String("api", "http://127.0.0.1:8080", "base URL of the running meerkat API")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	rec := qualify.RunWith(qualify.RemoteTransport{Base: *base}, *base)
+	fmt.Println(qualify.Print(rec))
+	if !rec.Pass {
+		return 1
+	}
+	return 0
+}
+
+func runServer() {
 	// Initialize logger
 	logger := logging.NewLogger("zen-meerkat")
 	ctx := context.Background()
@@ -161,9 +198,15 @@ func main() {
 	mux.HandleFunc("/api/v1/collectors/run", traceMiddleware(apiHandler.TriggerCollection))
 	mux.HandleFunc("/api/v1/enrich/cves", traceMiddleware(apiHandler.EnrichCVEs))
 
+	// MCP surface (bounded, read-only tools) over the SAME mux — one
+	// implementation, two transports.
+	root := http.NewServeMux()
+	root.Handle("/mcp", mcp.New(mux))
+	root.Handle("/", mux)
+
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%s", port),
-		Handler: mux,
+		Handler: root,
 	}
 
 	go func() {

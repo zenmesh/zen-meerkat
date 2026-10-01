@@ -24,12 +24,12 @@ type Store struct {
 
 // KEVRecord represents a KEV entry
 type KEVRecord struct {
-	CVE         string    `json:"cve"`
-	Vendor      string    `json:"vendor"`
-	Product     string    `json:"product"`
-	Description string    `json:"description"`
-	DateAdded   time.Time `json:"date_added"`
-	RequiredAction string `json:"required_action"`
+	CVE            string    `json:"cve"`
+	Vendor         string    `json:"vendor"`
+	Product        string    `json:"product"`
+	Description    string    `json:"description"`
+	DateAdded      time.Time `json:"date_added"`
+	RequiredAction string    `json:"required_action"`
 }
 
 // NewStore creates a new KEV store
@@ -39,7 +39,7 @@ func NewStore(logger *logging.Logger, dbPool *pgxpool.Pool, redisClient *redis.C
 		dbPool:      dbPool,
 		redisClient: redisClient,
 		cache:       make(map[string]*KEVRecord),
-		cacheTTL:   1 * time.Hour, // KEV catalog updates daily
+		cacheTTL:    1 * time.Hour, // KEV catalog updates daily
 	}
 }
 
@@ -50,20 +50,20 @@ func (s *Store) IsKEV(ctx context.Context, cveID string) (bool, *KEVRecord) {
 		return true, record
 	}
 
-		// Check Redis cache
-		if s.redisClient != nil {
-			redisKey := fmt.Sprintf("kev:cve:%s", cveID)
-			val, err := s.redisClient.Get(ctx, redisKey).Result()
-			if err == nil && val != "" {
-				observability.EnrichmentCacheHitsTotal.WithLabelValues("kev").Inc()
-				var record KEVRecord
-				if err := json.Unmarshal([]byte(val), &record); err == nil {
-					// Populate in-memory cache
-					s.cache[cveID] = &record
-					return true, &record
-				}
+	// Check Redis cache
+	if s.redisClient != nil {
+		redisKey := fmt.Sprintf("kev:cve:%s", cveID)
+		val, err := s.redisClient.Get(ctx, redisKey).Result()
+		if err == nil && val != "" {
+			observability.EnrichmentCacheHitsTotal.WithLabelValues("kev").Inc()
+			var record KEVRecord
+			if err := json.Unmarshal([]byte(val), &record); err == nil {
+				// Populate in-memory cache
+				s.cache[cveID] = &record
+				return true, &record
 			}
 		}
+	}
 
 	// Check database
 	if s.dbPool != nil {
@@ -194,4 +194,3 @@ func (s *Store) loadFromDatabase(ctx context.Context) error {
 func (s *Store) GetCacheStats() (int, time.Time) {
 	return len(s.cache), s.lastLoad
 }
-

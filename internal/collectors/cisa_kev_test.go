@@ -287,4 +287,3 @@ func TestCISAKEVCollector_Collect_FiltersOldKEVs(t *testing.T) {
 		t.Errorf("expected 0 events (old KEV filtered), got %d", len(events))
 	}
 }
-

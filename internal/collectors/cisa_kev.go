@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
 	"github.com/kube-zen/shared/logging"
 	"github.com/kube-zen/shared/security"
+	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 
 var (
@@ -60,52 +60,52 @@ type KEVCatalog struct {
 // Collect fetches KEV catalog from CISA
 func (c *CISAKEVCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, error) {
 	c.logger.Info(ctx, "Starting KEV collection...", logging.Op("cisa_kev_collect"))
-	
+
 	req, err := http.NewRequestWithContext(ctx, "GET", CISAKEVAPIURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
-	
+
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch KEV catalog: %w", err)
 	}
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		return nil, fmt.Errorf("CISA API returned %d: %s", resp.StatusCode, string(body))
 	}
-	
+
 	var catalog KEVCatalog
 	if err := json.NewDecoder(resp.Body).Decode(&catalog); err != nil {
 		return nil, fmt.Errorf("failed to decode KEV catalog: %w", err)
 	}
-	
+
 	c.logger.Info(ctx, "Fetched KEVs",
 		logging.Op("cisa_kev_collect"),
 		logging.Int("count", catalog.Count),
 		logging.String("version", catalog.CatalogVersion))
-	
+
 	// Only return KEVs added in last 7 days (reduce noise)
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	events := make([]*models.ThreatEvent, 0)
-	
+
 	for _, kev := range catalog.Vulnerabilities {
 		dateAdded, err := time.Parse("2006-01-02", kev.DateAdded)
 		if err != nil || dateAdded.Before(cutoff) {
 			continue
 		}
-		
+
 		event := c.convertToThreatEvent(kev, catalog.DateReleased)
 		events = append(events, event)
 	}
-	
+
 	c.logger.Info(ctx, "Filtered recent KEVs",
 		logging.Op("cisa_kev_collect"),
 		logging.Int("total", catalog.Count),
 		logging.Int("recent", len(events)))
-	
+
 	return events, nil
 }
 
@@ -120,16 +120,16 @@ func (c *CISAKEVCollector) convertToThreatEvent(kev struct {
 	DueDate           string `json:"dueDate"`
 	Notes             string `json:"notes"`
 }, catalogDate string) *models.ThreatEvent {
-	
+
 	published, _ := time.Parse("2006-01-02", kev.DateAdded)
-	
+
 	// Marshal raw data
 	rawData, _ := json.Marshal(kev)
-	
+
 	// KEVs are HIGH priority - force critical severity
 	severity := "critical"
 	cvss := 9.0 // KEVs are actively exploited, treat as critical
-	
+
 	return &models.ThreatEvent{
 		ID:          kev.CVEID,
 		Source:      "CISA_KEV",
@@ -146,7 +146,7 @@ func (c *CISAKEVCollector) convertToThreatEvent(kev struct {
 		IngestedAt:  time.Now(),
 		Components:  []string{kev.Product},
 		Actions:     []string{"cache_purge", "brain_update", "ui_banner"}, // KEVs trigger all actions
-		RiskScore:   100.0, // KEV = maximum risk
+		RiskScore:   100.0,                                                // KEV = maximum risk
 		RawData:     string(rawData),
 		Checksum:    fmt.Sprintf("kev:%s:%s", kev.CVEID, kev.DateAdded),
 	}
@@ -156,4 +156,3 @@ func (c *CISAKEVCollector) convertToThreatEvent(kev struct {
 func (c *CISAKEVCollector) Name() string {
 	return "CISA_KEV"
 }
-

@@ -29,18 +29,18 @@ type EPSSEnricher struct {
 
 // EPSSRecord represents a single EPSS record
 type EPSSRecord struct {
-	CVE       string  `json:"cve"`
-	EPSS      float64 `json:"epss"`
+	CVE        string  `json:"cve"`
+	EPSS       float64 `json:"epss"`
 	Percentile float64 `json:"percentile"`
-	Date      string  `json:"date"`
+	Date       string  `json:"date"`
 }
 
 // EPSSResponse represents the EPSS API response
 type EPSSResponse struct {
-	Status    string      `json:"status"`
-	Data      []EPSSRecord `json:"data"`
-	Version   string      `json:"version"`
-	Total     int         `json:"total"`
+	Status  string       `json:"status"`
+	Data    []EPSSRecord `json:"data"`
+	Version string       `json:"version"`
+	Total   int          `json:"total"`
 }
 
 // NewEPSSEnricher creates a new EPSS enricher
@@ -167,7 +167,7 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 	// Parse CSV
 	reader := csv.NewReader(resp.Body)
 	reader.Comment = '#'
-	
+
 	// Skip header row
 	_, err = reader.Read()
 	if err != nil {
@@ -222,4 +222,3 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 func (e *EPSSEnricher) GetCacheStats() (int, time.Time) {
 	return len(e.cache), e.lastFetch
 }
-

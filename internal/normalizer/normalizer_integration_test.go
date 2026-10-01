@@ -125,4 +125,3 @@ func TestNormalizer_Integration_KEVEnrichment(t *testing.T) {
 		t.Error("expected to find KEV-enriched event")
 	}
 }
-

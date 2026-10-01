@@ -37,8 +37,8 @@ func NewNVDCollector(logger *logging.Logger, apiKey string) *NVDCollector {
 // NVDCVE represents a CVE from NVD API (simplified)
 type NVDCVE struct {
 	CVE struct {
-		ID          string `json:"id"`
-		Published   string `json:"published"`
+		ID           string `json:"id"`
+		Published    string `json:"published"`
 		LastModified string `json:"lastModified"`
 		Descriptions []struct {
 			Lang  string `json:"lang"`
@@ -59,27 +59,27 @@ type NVDCVE struct {
 
 // NVDResponse is the top-level NVD API response
 type NVDResponse struct {
-	ResultsPerPage int       `json:"resultsPerPage"`
-	TotalResults   int       `json:"totalResults"`
+	ResultsPerPage  int      `json:"resultsPerPage"`
+	TotalResults    int      `json:"totalResults"`
 	Vulnerabilities []NVDCVE `json:"vulnerabilities"`
 }
 
 // Collect fetches recent CVEs from NVD with retry logic
 func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, error) {
 	c.logger.Info(ctx, "Starting CVE collection...", logging.Op("nvd_collect"))
-	
+
 	// Get CVEs modified in last 24 hours
 	now := time.Now()
 	startTime := now.Add(-24 * time.Hour)
-	
+
 	url := fmt.Sprintf("%s?lastModStartDate=%s&lastModEndDate=%s",
 		NVDAPIURL,
 		startTime.Format("2006-01-02T15:04:05.000Z"),
 		now.Format("2006-01-02T15:04:05.000Z"))
-	
+
 	var resp *http.Response
 	var err error
-	
+
 	// Retry logic for NVD API (can be rate-limited)
 	maxRetries := 3
 	for attempt := 0; attempt < maxRetries; attempt++ {
@@ -91,17 +91,17 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 				logging.Duration("backoff", backoff))
 			time.Sleep(backoff)
 		}
-		
+
 		req, reqErr := http.NewRequestWithContext(ctx, "GET", url, nil)
 		if reqErr != nil {
 			return nil, fmt.Errorf("failed to create request: %w", reqErr)
 		}
-		
+
 		if c.apiKey != "" {
 			req.Header.Set("apiKey", c.apiKey)
 		}
 		req.Header.Set("User-Agent", "zen-meerkat/1.0")
-		
+
 		resp, err = c.httpClient.Do(req)
 		if err != nil {
 			c.logger.Warn(ctx, "Request failed",
@@ -113,7 +113,7 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 			}
 			continue
 		}
-		
+
 		// Handle rate limiting (429) and server errors (5xx)
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
 			resp.Body.Close()
@@ -126,46 +126,46 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 			}
 			continue
 		}
-		
+
 		if resp.StatusCode == http.StatusOK {
 			break
 		}
-		
+
 		// Non-retryable error
 		resp.Body.Close()
 		body, _ := io.ReadAll(resp.Body)
 		return nil, fmt.Errorf("NVD API returned %d: %s", resp.StatusCode, string(body))
 	}
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
 		return nil, fmt.Errorf("NVD API returned %d: %s", resp.StatusCode, string(body))
 	}
-	
+
 	var nvdResp NVDResponse
 	if err := json.NewDecoder(resp.Body).Decode(&nvdResp); err != nil {
 		return nil, fmt.Errorf("failed to decode NVD response: %w", err)
 	}
-	
+
 	c.logger.Info(ctx, "Fetched CVEs",
 		logging.Op("nvd_collect"),
 		logging.Int("count", len(nvdResp.Vulnerabilities)),
 		logging.Int("total", nvdResp.TotalResults))
-	
+
 	// Convert to ThreatEvents
 	events := make([]*models.ThreatEvent, 0, len(nvdResp.Vulnerabilities))
 	for _, vuln := range nvdResp.Vulnerabilities {
 		event := c.convertToThreatEvent(vuln)
 		events = append(events, event)
 	}
-	
+
 	return events, nil
 }
 
 func (c *NVDCollector) convertToThreatEvent(nvd NVDCVE) *models.ThreatEvent {
 	cve := nvd.CVE
-	
+
 	// Get English description
 	description := ""
 	for _, desc := range cve.Descriptions {
@@ -174,13 +174,13 @@ func (c *NVDCollector) convertToThreatEvent(nvd NVDCVE) *models.ThreatEvent {
 			break
 		}
 	}
-	
+
 	// Get CVSS score
 	cvss := 0.0
 	if len(cve.Metrics.CvssMetricV31) > 0 {
 		cvss = cve.Metrics.CvssMetricV31[0].CvssData.BaseScore
 	}
-	
+
 	// Determine severity
 	severity := "low"
 	if cvss >= 9.0 {
@@ -190,27 +190,27 @@ func (c *NVDCollector) convertToThreatEvent(nvd NVDCVE) *models.ThreatEvent {
 	} else if cvss >= 4.0 {
 		severity = "medium"
 	}
-	
+
 	// Get references
 	references := make([]string, 0, len(cve.References))
 	for _, ref := range cve.References {
 		references = append(references, ref.URL)
 	}
-	
+
 	// Parse timestamps
 	published, _ := time.Parse(time.RFC3339, cve.Published)
 	updated, _ := time.Parse(time.RFC3339, cve.LastModified)
-	
+
 	// Marshal raw data
 	rawData, _ := json.Marshal(nvd)
-	
+
 	return &models.ThreatEvent{
 		ID:          cve.ID,
 		Source:      "NVD",
 		Type:        "CVE",
 		Severity:    severity,
 		CVSS:        cvss,
-		EPSS:        0.0, // Will be enriched later
+		EPSS:        0.0,   // Will be enriched later
 		IsKEV:       false, // Will be checked against CISA KEV
 		Title:       cve.ID,
 		Description: description,
@@ -230,4 +230,3 @@ func (c *NVDCollector) convertToThreatEvent(nvd NVDCVE) *models.ThreatEvent {
 func (c *NVDCollector) Name() string {
 	return "NVD"
 }
-

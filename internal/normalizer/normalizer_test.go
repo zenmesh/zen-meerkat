@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
 	"github.com/kube-zen/shared/logging"
+	"github.com/kube-zen/zen-meerkat/internal/models"
 )
 
 func TestNewNormalizer(t *testing.T) {
@@ -54,31 +54,31 @@ func TestNormalizer_Normalize_Deduplication(t *testing.T) {
 	now := time.Now()
 	events := []*models.ThreatEvent{
 		{
-			ID:        "CVE-2024-1234",
-			Source:    "NVD",
-			Type:      "CVE",
-			Severity:  "high",
-			CVSS:      7.5,
-			Checksum:  "checksum1",
-			Updated:   now,
+			ID:       "CVE-2024-1234",
+			Source:   "NVD",
+			Type:     "CVE",
+			Severity: "high",
+			CVSS:     7.5,
+			Checksum: "checksum1",
+			Updated:  now,
 		},
 		{
-			ID:        "CVE-2024-1234",
-			Source:    "NVD",
-			Type:      "CVE",
-			Severity:  "high",
-			CVSS:      7.5,
-			Checksum:  "checksum1", // Same checksum = duplicate
-			Updated:   now,
+			ID:       "CVE-2024-1234",
+			Source:   "NVD",
+			Type:     "CVE",
+			Severity: "high",
+			CVSS:     7.5,
+			Checksum: "checksum1", // Same checksum = duplicate
+			Updated:  now,
 		},
 		{
-			ID:        "CVE-2024-5678",
-			Source:    "NVD",
-			Type:      "CVE",
-			Severity:  "critical",
-			CVSS:      9.5,
-			Checksum:  "checksum2",
-			Updated:   now,
+			ID:       "CVE-2024-5678",
+			Source:   "NVD",
+			Type:     "CVE",
+			Severity: "critical",
+			CVSS:     9.5,
+			Checksum: "checksum2",
+			Updated:  now,
 		},
 	}
 
@@ -245,7 +245,7 @@ func TestNormalizer_ExtractComponents(t *testing.T) {
 		},
 		{
 			"Kubernetes kubernetes kubernetes", // Duplicate
-			[]string{"kubernetes"}, // Should deduplicate
+			[]string{"kubernetes"},             // Should deduplicate
 		},
 	}
 
@@ -313,9 +313,9 @@ func TestNormalizer_EnrichEvent_ChecksumGeneration(t *testing.T) {
 	norm := NewNormalizer(logger)
 
 	event := &models.ThreatEvent{
-		ID:      "CVE-2024-1234",
-		Source:  "NVD",
-		Updated: time.Now(),
+		ID:       "CVE-2024-1234",
+		Source:   "NVD",
+		Updated:  time.Now(),
 		Checksum: "", // Empty checksum
 	}
 
@@ -325,4 +325,3 @@ func TestNormalizer_EnrichEvent_ChecksumGeneration(t *testing.T) {
 		t.Error("expected checksum to be generated")
 	}
 }
-

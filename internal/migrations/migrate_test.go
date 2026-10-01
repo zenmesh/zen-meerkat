@@ -201,4 +201,3 @@ func getEnv(key, defaultValue string) string {
 func contains(s, substr string) bool {
 	return strings.Contains(s, substr)
 }
-

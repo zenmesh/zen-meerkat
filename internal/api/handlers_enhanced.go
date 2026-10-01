@@ -18,16 +18,16 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	
+
 	start := time.Now()
 	ctx := r.Context()
-	
+
 	// Parse query params
 	cve := r.URL.Query().Get("cve")
 	severity := r.URL.Query().Get("severity")
 	source := r.URL.Query().Get("source")
 	isKEV := r.URL.Query().Get("is_kev") == "true"
-	
+
 	limitStr := r.URL.Query().Get("limit")
 	limit := 100
 	if limitStr != "" {
@@ -35,7 +35,7 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 			limit = l
 		}
 	}
-	
+
 	offsetStr := r.URL.Query().Get("offset")
 	offset := 0
 	if offsetStr != "" {
@@ -43,11 +43,11 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 			offset = o
 		}
 	}
-	
+
 	// Build query based on filters
 	var events []*models.ThreatEvent
 	var err error
-	
+
 	if cve != "" {
 		// Search by CVE ID
 		event, err := h.store.GetByID(ctx, cve)
@@ -65,14 +65,14 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 			events = events[offset:]
 		}
 	}
-	
+
 	if err != nil {
 		h.logger.Error(ctx, "Failed to search threat events", err, logging.Op("search_threat_events"))
 		observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/threat-events/search", "500").Inc()
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	
+
 	// Apply filters
 	filtered := make([]*models.ThreatEvent, 0)
 	for _, event := range events {
@@ -84,12 +84,12 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		filtered = append(filtered, event)
 	}
-	
+
 	// Limit results
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
-	
+
 	// Convert to summaries
 	summaries := make([]*models.ThreatEventSummary, len(filtered))
 	for i, event := range filtered {
@@ -103,11 +103,11 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 			Actions:   event.Actions,
 		}
 	}
-	
+
 	duration := time.Since(start)
 	observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/threat-events/search", "200").Inc()
 	observability.APIRequestDurationSeconds.WithLabelValues(r.Method, "/api/v1/threat-events/search").Observe(duration.Seconds())
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"events": summaries,
@@ -125,10 +125,10 @@ func (h *Handler) GetCollectorStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	
+
 	start := time.Now()
 	ctx := r.Context()
-	
+
 	// Query collector runs from database
 	status, err := h.store.GetCollectorStatus(ctx)
 	if err != nil {
@@ -137,11 +137,11 @@ func (h *Handler) GetCollectorStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	
+
 	duration := time.Since(start)
 	observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/collectors/status", "200").Inc()
 	observability.APIRequestDurationSeconds.WithLabelValues(r.Method, "/api/v1/collectors/status").Observe(duration.Seconds())
-	
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(status)
 }
@@ -153,7 +153,7 @@ func (h *Handler) TriggerCollection(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	
+
 	// This would trigger collection asynchronously
 	// For now, return success
 	w.Header().Set("Content-Type", "application/json")
@@ -162,4 +162,3 @@ func (h *Handler) TriggerCollection(w http.ResponseWriter, r *http.Request) {
 		"message": "Collection triggered successfully",
 	})
 }
-
