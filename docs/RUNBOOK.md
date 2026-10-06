@@ -8,8 +8,11 @@ policy, remediation, or custody authority).
 ## Commands
 
 ```
-meerkat serve              # the API + pollers (default when no args)
-meerkat qualify --api URL  # generation-bound qualification against a running instance
+meerkat serve                        # the API + pollers (default when no args)
+meerkat qualify --api URL            # generation-bound qualification against a RUNNING instance
+meerkat qualify --in-process         # the same battery over the REAL handlers + the fixture store (zero deps)
+meerkat events [--q TERM] [--limit N] # bounded read-only search over threat events (typed remote read)
+meerkat event ID                     # one threat event by id
 meerkat version
 ```
 
@@ -43,6 +46,15 @@ timeout, bounded exponential retry).
 `UNAVAILABLE` with last-success preserved for honest aging — stale threat
 data can never present as current. When triaging an alert, read the
 currentness label FIRST: it is the truth about the feed, not the timestamp.
+
+## Qualification
+
+The qualifier battery (30 checks) rides every receipt: the 3 API semantic
+checks plus the 27-probe injection battery (the 9 canonical PI-SC-001
+payloads asserted INERT across the real input boundaries under the
+differential baseline law). `--in-process` runs it with zero dependencies;
+exit 1 on any check failure. The search boundary additionally carries a
+fuzz target (`FuzzSearchTerm`) seeded with the injection payloads.
 
 ## Migrations
 
