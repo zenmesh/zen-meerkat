@@ -170,6 +170,8 @@ func Run(h http.Handler, environment string) Receipt {
 // RunWith assembles the receipt over any transport.
 func RunWith(t Transport, environment string) Receipt {
 	checks := APIBattery(t)
+	injChecks, _ := InjectionBattery(t)
+	checks = append(checks, injChecks...)
 	pass := true
 	for _, c := range checks {
 		if !c.Pass {

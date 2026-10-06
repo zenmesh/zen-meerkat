@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kube-zen/zen-meerkat/internal/logging"
@@ -44,6 +45,11 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Free-text term filter (the registry's declared `q` semantic): a
+	// case-insensitive substring over ID/title/description/source — inert
+	// DATA matching, never command interpretation.
+	term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+
 	// Build query based on filters
 	var events []*models.ThreatEvent
 	var err error
@@ -81,6 +87,12 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		if isKEV && !event.IsKEV {
 			continue
+		}
+		if term != "" {
+			hay := strings.ToLower(event.ID + "\x00" + event.Title + "\x00" + event.Description + "\x00" + event.Source)
+			if !strings.Contains(hay, term) {
+				continue
+			}
 		}
 		filtered = append(filtered, event)
 	}

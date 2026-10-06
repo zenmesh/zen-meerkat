@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 )
 
@@ -174,7 +175,7 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 		if !safeArg(q) {
 			return nil, &rpcError{rpcInvalidParams, "q violates the argument grammar"}
 		}
-		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events/search?q="+q)
+		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events/search?q="+url.QueryEscape(q))
 		if code != http.StatusOK {
 			return errResult(fmt.Sprintf("search: status %d", code)), nil
 		}
