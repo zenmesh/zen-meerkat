@@ -132,13 +132,22 @@ func APIBattery(t Transport) []Check {
 	code, _ := t.Do(http.MethodGet, "/health")
 	add("health_status", code == http.StatusOK, fmt.Sprintf("status=%d", code))
 
-	// EVENTS LIST: 200 array-shaped, or an honest store-unavailable class.
+	// EVENTS LIST: 200 with the semantic output shape (the pagination
+	// envelope {count, events, limit} — the ARRAY law applies to `events`),
+	// or an honest store-unavailable class.
 	code, body := t.Do(http.MethodGet, "/api/v1/threat-events?limit=1")
 	switch code {
 	case http.StatusOK:
-		var parsed []interface{}
-		err := json.Unmarshal([]byte(body), &parsed)
-		add("threat_events_list_shape", err == nil, "array-shape law")
+		var env struct {
+			Events []interface{} `json:"events"`
+		}
+		if err := json.Unmarshal([]byte(body), &env); err == nil {
+			add("threat_events_list_shape", true, "envelope-shape law (events is the array)")
+		} else {
+			var parsed []interface{}
+			err2 := json.Unmarshal([]byte(body), &parsed)
+			add("threat_events_list_shape", err2 == nil, "array-shape law (bare form)")
+		}
 	case http.StatusServiceUnavailable, http.StatusInternalServerError:
 		add("threat_events_list_shape", true, "store-unavailable posture (honest error class)")
 	default:

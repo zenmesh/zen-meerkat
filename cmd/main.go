@@ -12,13 +12,13 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/api"
 	"github.com/kube-zen/zen-meerkat/internal/cache"
 	"github.com/kube-zen/zen-meerkat/internal/collectors"
 	"github.com/kube-zen/zen-meerkat/internal/enrichers"
 	"github.com/kube-zen/zen-meerkat/internal/enrichment"
 	"github.com/kube-zen/zen-meerkat/internal/kev"
+	"github.com/kube-zen/zen-meerkat/internal/logging"
 	"github.com/kube-zen/zen-meerkat/internal/mcp"
 	"github.com/kube-zen/zen-meerkat/internal/migrations"
 	"github.com/kube-zen/zen-meerkat/internal/normalizer"
@@ -50,10 +50,18 @@ func main() {
 func qualifyCmd(args []string) int {
 	fs := flag.NewFlagSet("qualify", flag.ContinueOnError)
 	base := fs.String("api", "http://127.0.0.1:8080", "base URL of the running meerkat API")
+	inProcess := fs.Bool("in-process", false, "qualify the REAL handlers in-process over the qualification fixture store (zero dependencies; the battery accepts empty-store semantics by law)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	rec := qualify.RunWith(qualify.RemoteTransport{Base: *base}, *base)
+	var rec qualify.Receipt
+	if *inProcess {
+		logger := logging.NewLogger("zen-meerkat")
+		apiHandler := api.NewHandler(logger, qualify.FixtureStore{})
+		rec = qualify.Run(apiMux(logger, apiHandler), "in-process")
+	} else {
+		rec = qualify.RunWith(qualify.RemoteTransport{Base: *base}, *base)
+	}
 	fmt.Println(qualify.Print(rec))
 	if !rec.Pass {
 		return 1
@@ -148,55 +156,8 @@ func runServer() {
 	apiHandler.SetEnrichmentService(enrichmentService)
 
 	// Start API server with trace propagation middleware
-	mux := http.NewServeMux()
-
-	// Wrap handlers with trace propagation middleware
-	traceMiddleware := func(next http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			// Extract trace context from headers (W3C TraceContext or custom)
-			ctx := r.Context()
-
-			// Try W3C TraceContext first
-			traceparent := r.Header.Get("Traceparent")
-			if traceparent != "" && len(traceparent) > 36 {
-				traceID := traceparent[3:35] // Extract trace ID (32 hex chars)
-				ctx = logging.WithTraceID(ctx, traceID)
-			}
-
-			// Fallback to X-Trace-ID
-			if logging.GetTraceID(ctx) == "" {
-				traceID := r.Header.Get("X-Trace-ID")
-				if traceID != "" {
-					ctx = logging.WithTraceID(ctx, traceID)
-				}
-			}
-
-			// Fallback to X-Request-ID
-			if logging.GetTraceID(ctx) == "" {
-				requestID := r.Header.Get("X-Request-ID")
-				if requestID != "" {
-					ctx = logging.WithTraceID(ctx, requestID)
-					ctx = logging.WithRequestID(ctx, requestID)
-				}
-			}
-
-			// Set trace headers in response
-			if traceID := logging.GetTraceID(ctx); traceID != "" {
-				w.Header().Set("X-Trace-ID", traceID)
-				w.Header().Set("Traceparent", "00-"+traceID+"-0000000000000000-01")
-			}
-
-			next(w, r.WithContext(ctx))
-		}
-	}
-
-	mux.HandleFunc("/health", traceMiddleware(apiHandler.Health))
-	mux.HandleFunc("/api/v1/threat-events", traceMiddleware(apiHandler.GetThreatEvents))
-	mux.HandleFunc("/api/v1/threat-events/search", traceMiddleware(apiHandler.SearchThreatEvents))
-	mux.HandleFunc("/api/v1/threat-events/", traceMiddleware(apiHandler.GetThreatEvent))
-	mux.HandleFunc("/api/v1/collectors/status", traceMiddleware(apiHandler.GetCollectorStatus))
-	mux.HandleFunc("/api/v1/collectors/run", traceMiddleware(apiHandler.TriggerCollection))
-	mux.HandleFunc("/api/v1/enrich/cves", traceMiddleware(apiHandler.EnrichCVEs))
+	// The route table lives in ONE place: apiMux (shared with the in-process qualifier).
+	mux := apiMux(logger, apiHandler)
 
 	// MCP surface (bounded, read-only tools) over the SAME mux — one
 	// implementation, two transports.
@@ -359,4 +320,59 @@ func getEnvInt(key string, defaultValue int) int {
 		}
 	}
 	return defaultValue
+}
+
+// apiMux builds THE route table (one mux law shared by `serve` and the
+// in-process qualifier — the surfaces can never drift).
+func apiMux(logger *logging.Logger, apiHandler *api.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+
+	// Wrap handlers with trace propagation middleware
+	traceMiddleware := func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			// Extract trace context from headers (W3C TraceContext or custom)
+			ctx := r.Context()
+
+			// Try W3C TraceContext first
+			traceparent := r.Header.Get("Traceparent")
+			if traceparent != "" && len(traceparent) > 36 {
+				traceID := traceparent[3:35] // Extract trace ID (32 hex chars)
+				ctx = logging.WithTraceID(ctx, traceID)
+			}
+
+			// Fallback to X-Trace-ID
+			if logging.GetTraceID(ctx) == "" {
+				traceID := r.Header.Get("X-Trace-ID")
+				if traceID != "" {
+					ctx = logging.WithTraceID(ctx, traceID)
+				}
+			}
+
+			// Fallback to X-Request-ID
+			if logging.GetTraceID(ctx) == "" {
+				requestID := r.Header.Get("X-Request-ID")
+				if requestID != "" {
+					ctx = logging.WithTraceID(ctx, requestID)
+					ctx = logging.WithRequestID(ctx, requestID)
+				}
+			}
+
+			// Set trace headers in response
+			if traceID := logging.GetTraceID(ctx); traceID != "" {
+				w.Header().Set("X-Trace-ID", traceID)
+				w.Header().Set("Traceparent", "00-"+traceID+"-0000000000000000-01")
+			}
+
+			next(w, r.WithContext(ctx))
+		}
+	}
+
+	mux.HandleFunc("/health", traceMiddleware(apiHandler.Health))
+	mux.HandleFunc("/api/v1/threat-events", traceMiddleware(apiHandler.GetThreatEvents))
+	mux.HandleFunc("/api/v1/threat-events/search", traceMiddleware(apiHandler.SearchThreatEvents))
+	mux.HandleFunc("/api/v1/threat-events/", traceMiddleware(apiHandler.GetThreatEvent))
+	mux.HandleFunc("/api/v1/collectors/status", traceMiddleware(apiHandler.GetCollectorStatus))
+	mux.HandleFunc("/api/v1/collectors/run", traceMiddleware(apiHandler.TriggerCollection))
+	mux.HandleFunc("/api/v1/enrich/cves", traceMiddleware(apiHandler.EnrichCVEs))
+	return mux
 }
