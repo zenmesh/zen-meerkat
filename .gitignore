@@ -1,0 +1,19 @@
+# Build artifacts
+/bin/
+/dist/
+meerkat
+*.exe
+# Test + coverage output
+*.out
+coverage*.html
+coverage*.txt
+# Logs and local state
+*.log
+/data/
+# Local environment (credentials: NVD_API_KEY, GITHUB_TOKEN, REDIS_PASSWORD)
+.env
+.env.*
+# Editors + OS
+.idea/
+.vscode/
+.DS_Store
