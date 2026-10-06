@@ -13,7 +13,7 @@ meerkat qualify --api URL            # generation-bound qualification against a 
 meerkat qualify --in-process         # the same battery over the REAL handlers + the fixture store (zero deps)
 meerkat events [--q TERM] [--limit N] # bounded read-only search over threat events (typed remote read)
 meerkat event ID                     # one threat event by id
-meerkat version
+meerkat version            # the build stamps the generation via -ldflags (see Building below)
 ```
 
 ## Configuration (environment)
@@ -66,3 +66,12 @@ threat events; apply before first serve against a fresh database.
 The repo keeps no generated artifacts: `.gitignore` covers build output
 (`/bin/`, binaries), coverage files, logs, and `.env` (credentials live in
 the deployment secret store, never in the tree).
+
+## Building
+
+```
+go build -ldflags "-X main.generation=$(git rev-parse --short HEAD)" -o meerkat ./cmd
+```
+
+A plain `go build` (no ldflags) reports `version` as `unknown-generation` —
+the generation string is stamped at build time from the committing HEAD.
