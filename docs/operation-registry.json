@@ -1,0 +1,226 @@
+{
+ "generated": true,
+ "generation": "unknown-generation",
+ "generator": "tools/gen-operation-registry (engine-emitted from internal/qualify.Operations — never hand-typed)",
+ "operations": [
+  {
+   "api_binding": {
+    "method": "GET",
+    "route": "/health"
+   },
+   "cli_binding": "meerkat qualify",
+   "consequence_class": "READ_ONLY",
+   "description": "GET /health",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "IDEMPOTENT",
+   "mcp_tool": "health_get",
+   "noun": "health",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "health",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": true,
+    "declarative": false,
+    "mcp": true,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "GET",
+    "route": "/api/v1/threat-events"
+   },
+   "cli_binding": "meerkat events",
+   "consequence_class": "READ_ONLY",
+   "description": "GET /api/v1/threat-events",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "IDEMPOTENT",
+   "mcp_tool": "threat_events_list",
+   "noun": "threat_events",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "threat_events.list",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": true,
+    "declarative": false,
+    "mcp": true,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "list",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "GET",
+    "route": "/api/v1/threat-events/search"
+   },
+   "cli_binding": "meerkat events --q TERM",
+   "consequence_class": "READ_ONLY",
+   "description": "GET /api/v1/threat-events/search",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "IDEMPOTENT",
+   "mcp_tool": "threat_events_search",
+   "noun": "threat_events",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "threat_events.search",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": true,
+    "declarative": false,
+    "mcp": true,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "search",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "GET",
+    "route": "/api/v1/threat-events/{id}"
+   },
+   "cli_binding": "meerkat event ID",
+   "consequence_class": "READ_ONLY",
+   "description": "GET /api/v1/threat-events/{id}",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "IDEMPOTENT",
+   "mcp_tool": "threat_event_get",
+   "noun": "threat_events",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "threat_events.get",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": true,
+    "declarative": false,
+    "mcp": true,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "get",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "GET",
+    "route": "/api/v1/collectors/status"
+   },
+   "cli_binding": "-",
+   "consequence_class": "READ_ONLY",
+   "description": "GET /api/v1/collectors/status",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "IDEMPOTENT",
+   "mcp_tool": "",
+   "noun": "collectors",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "collectors.status",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": false,
+    "declarative": false,
+    "mcp": false,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "status",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "POST",
+    "route": "/api/v1/collectors/run"
+   },
+   "cli_binding": "-",
+   "consequence_class": "REVERSIBLE_MUTATION",
+   "description": "POST /api/v1/collectors/run",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "NON_IDEMPOTENT",
+   "mcp_tool": "",
+   "noun": "collectors",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "collectors.run",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": false,
+    "declarative": false,
+    "mcp": false,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "run",
+   "version": "1"
+  },
+  {
+   "api_binding": {
+    "method": "POST",
+    "route": "/api/v1/enrich/cves"
+   },
+   "cli_binding": "-",
+   "consequence_class": "REVERSIBLE_MUTATION",
+   "description": "POST /api/v1/enrich/cves",
+   "destructive_ceremony": {
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "required": false
+   },
+   "idempotency": "NON_IDEMPOTENT",
+   "mcp_tool": "",
+   "noun": "enrich",
+   "occ": "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
+   "operation_id": "enrich.cves",
+   "parity_receipt": "internal/qualify battery (the registry digest rides the qualification receipt; the MCP table and the API mux are generated from THIS table)",
+   "permission": "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
+   "surface_availability": {
+    "api": true,
+    "cli": false,
+    "declarative": false,
+    "mcp": false,
+    "ui": false
+   },
+   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "verb": "cves",
+   "version": "1"
+  }
+ ],
+ "operations_total": 7,
+ "owner": "scout (quality ownership per the 2026-10-05 mega-tranche; product lane: meerkat)",
+ "product": "zen-meerkat",
+ "registry_digest": "sha256:a4459a939ee138188c2f48f2bc029550c0a9e35d71c62a44a382bffec0884002",
+ "registry_law": "one table drives the API mux, the MCP tool table, the CLI verbs and the semantic digest; MCP stays read-only until demand is proven (recorded law); mutating ops touch ONLY meerkat's own store",
+ "schema": "zen-remediator-style/operation-registry/v1",
+ "schema_id": "kube-zen/meerkat-operation-registry/v1",
+ "source_law": "zen-mgmt/registries/architecture/four-surface-parity-law.yaml + internal/qualify (Program 1 pattern)",
+ "surface_note": "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; Mon dashboards do not substitute); declarative does not exist — never invented"
+}
