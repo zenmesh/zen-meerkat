@@ -4,9 +4,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,15 +37,59 @@ func main() {
 			runServer()
 		case "qualify":
 			os.Exit(qualifyCmd(os.Args[2:]))
+		case "events", "event":
+			os.Exit(eventsCmd(os.Args[1:]))
 		case "version":
 			fmt.Println("zen-meerkat", qualify.Generation())
 			os.Exit(0)
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify --api URL | version\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify [--api URL | --in-process] | events [--q TERM] [--limit N] | event ID | version\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
 	runServer()
+}
+
+// eventsCmd is the registry's read-only CLI surface (threat_events.list,
+// threat_events.search, threat_events.get): a typed remote read against a
+// RUNNING deployment — the same deployable law as qualify. Exit 0 on a 200,
+// 1 on a transport error, 2 on usage, 3 on a non-200 response.
+func eventsCmd(args []string) int {
+	sub := args[0]
+	fs := flag.NewFlagSet(sub, flag.ContinueOnError)
+	base := fs.String("api", "http://127.0.0.1:8080", "base URL of the running meerkat API")
+	q := fs.String("q", "", "search term (events --q TERM)")
+	limit := fs.Int("limit", 20, "bounded result limit")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 2
+	}
+	var path string
+	switch sub {
+	case "events":
+		if *q != "" {
+			path = fmt.Sprintf("/api/v1/threat-events/search?q=%s", url.QueryEscape(*q))
+		} else {
+			path = fmt.Sprintf("/api/v1/threat-events?limit=%d", *limit)
+		}
+	case "event":
+		if fs.NArg() < 1 {
+			fmt.Fprintln(os.Stderr, "usage: meerkat event ID [--api URL]")
+			return 2
+		}
+		path = "/api/v1/threat-events/" + url.PathEscape(fs.Arg(0))
+	}
+	resp, err := http.Get(strings.TrimRight(*base, "/") + path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "DEPENDENCY_UNAVAILABLE:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	fmt.Println(string(body))
+	if resp.StatusCode != http.StatusOK {
+		return 3
+	}
+	return 0
 }
 
 // qualifyCmd qualifies a RUNNING deployment over HTTP and prints the
