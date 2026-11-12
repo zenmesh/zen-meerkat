@@ -28,6 +28,7 @@ type Handler struct {
 	logger            *logging.Logger
 	store             ThreatEventStore
 	enrichmentService *enrichment.Service
+	collectionTrigger chan struct{}
 }
 
 // NewHandler creates a new API handler
@@ -43,9 +44,20 @@ func (h *Handler) SetEnrichmentService(service *enrichment.Service) {
 	h.enrichmentService = service
 }
 
+// SetCollectionTrigger wires the documented collectors.run surface to the
+// real collection loop (a one-token deposit per trigger; nil = collectors
+// are not running and the endpoint says so honestly).
+func (h *Handler) SetCollectionTrigger(ch chan struct{}) {
+	h.collectionTrigger = ch
+}
+
 // GetThreatEvents returns recent threat events
 // GET /api/v1/threat-events?limit=100&severity=critical
 func (h *Handler) GetThreatEvents(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	ctx := r.Context()
 
 	// Parse query params
@@ -99,6 +111,10 @@ func (h *Handler) GetThreatEvents(w http.ResponseWriter, r *http.Request) {
 // GetThreatEvent returns a specific threat event by ID
 // GET /api/v1/threat-events/{id}
 func (h *Handler) GetThreatEvent(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	ctx := r.Context()
 
 	// Extract ID from path
@@ -192,6 +208,10 @@ func (h *Handler) EnrichCVEs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+
+	// Bound the request body BEFORE decode: the batch limit (1000 CVEs)
+	// makes any body beyond ~1 MiB hostile padding, not input.
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
 	var request struct {
 		CVEs []string `json:"cves"`

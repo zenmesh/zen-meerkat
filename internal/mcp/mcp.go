@@ -165,7 +165,14 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 		if q != "" && !safeArg(q) {
 			return nil, &rpcError{rpcInvalidParams, "query violates the argument grammar"}
 		}
-		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events?limit=50")
+		// The declared filter is HONORED, not dropped: a non-empty query
+		// routes to the search semantic (case-insensitive term over
+		// id/title/description/source); an empty query lists recent.
+		path := "/api/v1/threat-events?limit=50"
+		if q != "" {
+			path = "/api/v1/threat-events/search?q=" + url.QueryEscape(q) + "&limit=50"
+		}
+		code, body := callAPI(mux, http.MethodGet, path)
 		if code != http.StatusOK {
 			return errResult(fmt.Sprintf("threat-events list: status %d", code)), nil
 		}
@@ -185,7 +192,7 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 		if !safeArg(id) {
 			return nil, &rpcError{rpcInvalidParams, "id violates the argument grammar"}
 		}
-		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events/"+id)
+		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events/"+url.PathEscape(id))
 		if code == http.StatusNotFound {
 			return errResult("threat event not found: " + id), nil
 		}

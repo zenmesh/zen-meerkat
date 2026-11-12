@@ -92,12 +92,12 @@ func (c *GitHubCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, e
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
 		return nil, fmt.Errorf("GitHub API returned %d: %s", resp.StatusCode, string(body))
 	}
 
 	var advisories []GitHubAdvisory
-	if err := json.NewDecoder(resp.Body).Decode(&advisories); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxFeedResponseBytes)).Decode(&advisories); err != nil {
 		return nil, fmt.Errorf("failed to decode GitHub response: %w", err)
 	}
 

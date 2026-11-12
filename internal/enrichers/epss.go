@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/zenmesh/zen-meerkat/internal/httpclient"
@@ -18,13 +19,24 @@ var (
 	EPSSAPIURL = "https://api.first.org/data/v1/epss"
 )
 
-// EPSSEnricher enriches threat events with EPSS scores
+// maxEPSSResponseBytes bounds the dataset fetch (the real EPSS dataset is
+// single-digit MB; anything beyond this is hostile or broken — bounded, not
+// unbounded trust in the source).
+const maxEPSSResponseBytes = 64 << 20
+
+// EPSSEnricher enriches threat events with EPSS scores.
 type EPSSEnricher struct {
 	logger     *logging.Logger
 	httpClient *httpclient.HardenedHTTPClient
-	cache      map[string]float64 // CVE ID -> EPSS score cache
-	lastFetch  time.Time
-	cacheTTL   time.Duration
+
+	// mu guards cache, lastFetch and fetchInFlight: enrichment requests
+	// arrive concurrently and each may trigger the background refresh —
+	// an unsynchronized map swap is a crash, not a quirk.
+	mu           sync.RWMutex
+	cache        map[string]float64 // CVE ID -> EPSS score
+	lastFetch    time.Time
+	fetchInFlight bool
+	cacheTTL     time.Duration
 }
 
 // EPSSRecord represents a single EPSS record
@@ -60,26 +72,54 @@ func NewEPSSEnricher(logger *logging.Logger) *EPSSEnricher {
 	}
 }
 
-// EnrichBatch enriches a batch of CVE IDs with EPSS scores
+// EnrichBatch enriches a batch of CVE IDs with EPSS scores.
+// LAW: a fetch failure never fabricates scores — the returned map carries
+// only what the (possibly stale) cache honestly holds.
 func (e *EPSSEnricher) EnrichBatch(ctx context.Context, cveIDs []string) (map[string]float64, error) {
-	// Check if cache is stale
-	if time.Since(e.lastFetch) > e.cacheTTL || len(e.cache) == 0 {
-		e.logger.Info(ctx, "Cache stale or empty, fetching fresh data...", logging.Op("epss_enrich"))
-		if err := e.fetchEPSSData(ctx); err != nil {
-			e.logger.Warn(ctx, "Failed to fetch EPSS data, using stale cache", logging.Op("epss_enrich"), logging.String("error", err.Error()))
-			// Continue with stale cache if available
-		}
+	e.mu.RLock()
+	stale := time.Since(e.lastFetch) > e.cacheTTL || len(e.cache) == 0
+	e.mu.RUnlock()
+
+	if stale {
+		e.tryRefresh(ctx)
 	}
 
-	// Build result map
-	result := make(map[string]float64)
+	// Snapshot under read lock; build the result outside the lock.
+	e.mu.RLock()
+	snapshot := make(map[string]float64, len(cveIDs))
 	for _, cveID := range cveIDs {
 		if score, exists := e.cache[cveID]; exists {
-			result[cveID] = score
+			snapshot[cveID] = score
 		}
 	}
+	e.mu.RUnlock()
 
-	return result, nil
+	return snapshot, nil
+}
+
+// tryRefresh refreshes the dataset if no refresh is already running
+// (dedup: concurrent stale-cache requests share one fetch; the others
+// proceed on the current cache).
+func (e *EPSSEnricher) tryRefresh(ctx context.Context) {
+	e.mu.Lock()
+	if e.fetchInFlight {
+		e.mu.Unlock()
+		return
+	}
+	e.fetchInFlight = true
+	e.mu.Unlock()
+
+	defer func() {
+		e.mu.Lock()
+		e.fetchInFlight = false
+		e.mu.Unlock()
+	}()
+
+	if err := e.fetchEPSSData(ctx); err != nil {
+		e.logger.Warn(ctx, "Failed to fetch EPSS data, using existing cache", logging.Op("epss_enrich"), logging.String("error", err.Error()))
+		// Continue with the existing cache if available — honest staleness,
+		// never fabricated freshness.
+	}
 }
 
 // EnrichSingle enriches a single CVE ID with EPSS score
@@ -118,19 +158,26 @@ func (e *EPSSEnricher) fetchEPSSData(ctx context.Context) error {
 		return e.fetchEPSSDataCSV(ctx)
 	}
 
+	// Bounded decode: the source is public and trusted-ish, but the cache
+	// swap is atomic — a truncated/hostile body fails the whole refresh
+	// instead of landing half a dataset.
 	var epssResp EPSSResponse
-	if err := json.NewDecoder(resp.Body).Decode(&epssResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxEPSSResponseBytes)).Decode(&epssResp); err != nil {
 		e.logger.Warn(ctx, "Failed to decode JSON, trying CSV format", logging.Op("epss_fetch"), logging.String("error", err.Error()))
 		return e.fetchEPSSDataCSV(ctx)
 	}
 
-	// Populate cache
-	e.cache = make(map[string]float64, len(epssResp.Data))
+	// Build locally, swap atomically under the write lock.
+	fresh := make(map[string]float64, len(epssResp.Data))
 	for _, record := range epssResp.Data {
-		e.cache[record.CVE] = record.EPSS
+		fresh[record.CVE] = record.EPSS
 	}
 
+	e.mu.Lock()
+	e.cache = fresh
 	e.lastFetch = time.Now()
+	e.mu.Unlock()
+
 	duration := time.Since(start)
 
 	e.logger.Info(ctx, "EPSS data fetched successfully",
@@ -160,12 +207,12 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 		return fmt.Errorf("EPSS API returned %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Parse CSV
-	reader := csv.NewReader(resp.Body)
+	// Bounded parse (see fetchEPSSData for the atomicity law).
+	reader := csv.NewReader(io.LimitReader(resp.Body, maxEPSSResponseBytes))
 	reader.Comment = '#'
 
 	// Skip header row
@@ -174,7 +221,7 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 		return fmt.Errorf("failed to read CSV header: %w", err)
 	}
 
-	e.cache = make(map[string]float64)
+	fresh := make(map[string]float64)
 	recordCount := 0
 
 	for {
@@ -205,11 +252,14 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 			continue
 		}
 
-		e.cache[cveID] = epss
+		fresh[cveID] = epss
 		recordCount++
 	}
 
+	e.mu.Lock()
+	e.cache = fresh
 	e.lastFetch = time.Now()
+	e.mu.Unlock()
 
 	e.logger.Info(ctx, "EPSS CSV data fetched successfully",
 		logging.Op("epss_fetch_csv"),
@@ -220,5 +270,7 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 
 // GetCacheStats returns cache statistics
 func (e *EPSSEnricher) GetCacheStats() (int, time.Time) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
 	return len(e.cache), e.lastFetch
 }

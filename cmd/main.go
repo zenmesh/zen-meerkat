@@ -123,15 +123,23 @@ func runServer() {
 
 	logger.Info(ctx, "Starting zen-meerkat service", logging.Op("startup"))
 
-	// Get configuration from environment
-	port := getEnv("PORT", "8080")
-	metricsPort := getEnv("METRICS_PORT", "9090")
+	// Get configuration from environment. Listen addresses default to all
+	// interfaces (the in-cluster service posture); standalone/local
+	// deployments should set 127.0.0.1 addresses — see README security.
+	listenAddr := getEnv("LISTEN_ADDR", ":8080")
+	metricsAddr := getEnv("METRICS_LISTEN_ADDR", ":9090")
 	redisURL := getEnv("REDIS_URL", "redis-saas:6379")
 	redisPassword := getEnv("REDIS_PASSWORD", "")
 	crdbDSN := getEnv("CRDB_DSN", "")
 	nvdAPIKey := getEnv("NVD_API_KEY", "")
 	githubToken := getEnv("GITHUB_TOKEN", "")
 	pollInterval := getEnvInt("POLL_INTERVAL_HOURS", 1)
+	if pollInterval < 1 {
+		// time.NewTicker panics on a non-positive interval — refuse the
+		// misconfiguration honestly instead of crashing at startup.
+		logger.Warn(ctx, "POLL_INTERVAL_HOURS < 1, using 1", logging.Op("startup"), logging.Int("requested", pollInterval))
+		pollInterval = 1
+	}
 
 	if crdbDSN == "" {
 		logger.Fatal(ctx, "CRDB_DSN environment variable required", nil, logging.Op("startup"))
@@ -202,6 +210,13 @@ func runServer() {
 	apiHandler := api.NewHandler(logger, store)
 	apiHandler.SetEnrichmentService(enrichmentService)
 
+	// Wire the documented collectors.run surface to the REAL loop: the
+	// handler deposits a token, the collection loop consumes it. Buffered
+	// size 1 = at most one pending run (a burst of triggers collapses into
+	// the next iteration — never a pile-up).
+	collectionTrigger := make(chan struct{}, 1)
+	apiHandler.SetCollectionTrigger(collectionTrigger)
+
 	// Start API server with trace propagation middleware
 	// The route table lives in ONE place: apiMux (shared with the in-process qualifier).
 	mux := apiMux(logger, apiHandler)
@@ -213,12 +228,15 @@ func runServer() {
 	root.Handle("/", mux)
 
 	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%s", port),
-		Handler: root,
+		Addr:         listenAddr,
+		Handler:      root,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 
 	go func() {
-		logger.Info(ctx, "API server starting", logging.Op("startup"), logging.String("port", port))
+		logger.Info(ctx, "API server starting", logging.Op("startup"), logging.String("addr", listenAddr))
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Fatal(ctx, "API server failed", err, logging.Op("startup"))
 		}
@@ -229,15 +247,28 @@ func runServer() {
 		metricsMux := http.NewServeMux()
 		metricsMux.Handle("/metrics", promhttp.Handler())
 
-		logger.Info(ctx, "Metrics server starting", logging.Op("startup"), logging.String("port", metricsPort))
+		metricsSrv := &http.Server{
+			Addr:         metricsAddr,
+			Handler:      metricsMux,
+			ReadTimeout:  10 * time.Second,
+			WriteTimeout: 30 * time.Second,
+			IdleTimeout:  120 * time.Second,
+		}
 
-		if err := http.ListenAndServe(fmt.Sprintf(":%s", metricsPort), metricsMux); err != nil {
+		logger.Info(ctx, "Metrics server starting", logging.Op("startup"), logging.String("addr", metricsAddr))
+
+		if err := metricsSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error(ctx, "Metrics server failed", err, logging.Op("startup"))
 		}
 	}()
 
-	// Start collection loop
-	go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, store, pollInterval)
+	// Start collection loop (skipped entirely when disabled — the offline
+	// demo/profile serves the API over the store with zero outbound calls).
+	if getEnv("COLLECTORS_ENABLED", "true") == "false" {
+		logger.Info(ctx, "Collectors disabled (COLLECTORS_ENABLED=false)", logging.Op("startup"))
+	} else {
+		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, store, collectionTrigger, pollInterval)
+	}
 
 	// Wait for shutdown signal
 	sigChan := make(chan os.Signal, 1)
@@ -257,11 +288,12 @@ func runServer() {
 	logger.Info(shutdownCtx, "Shutdown complete", logging.Op("shutdown"))
 }
 
-// runCollectionLoop runs the collection loop
+// runCollectionLoop runs the collection loop: immediately on startup, then
+// on the poll ticker, plus whenever a collectors.run trigger token arrives.
 func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
-	store *api.Store, intervalHours int) {
+	store *api.Store, trigger <-chan struct{}, intervalHours int) {
 
 	ticker := time.NewTicker(time.Duration(intervalHours) * time.Hour)
 	defer ticker.Stop()
@@ -274,6 +306,9 @@ func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+		case <-trigger:
+			logger.Info(ctx, "Collection triggered via API", logging.Op("collection"))
 			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
 		}
 	}

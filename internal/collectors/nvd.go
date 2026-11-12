@@ -133,18 +133,18 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 
 		// Non-retryable error
 		resp.Body.Close()
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
 		return nil, fmt.Errorf("NVD API returned %d: %s", resp.StatusCode, string(body))
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
 		return nil, fmt.Errorf("NVD API returned %d: %s", resp.StatusCode, string(body))
 	}
 
 	var nvdResp NVDResponse
-	if err := json.NewDecoder(resp.Body).Decode(&nvdResp); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxFeedResponseBytes)).Decode(&nvdResp); err != nil {
 		return nil, fmt.Errorf("failed to decode NVD response: %w", err)
 	}
 

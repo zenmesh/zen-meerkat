@@ -7,6 +7,14 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
+// maxFeedResponseBytes bounds feed response bodies (the real feeds are
+// single-digit MB; a larger response is hostile or broken — the decode is
+// bounded, never unbounded trust in a remote source).
+const maxFeedResponseBytes = 64 << 20
+
+// errBodyLimit bounds error-body snippets kept for diagnostics.
+const errBodyLimit = 4 << 10
+
 // Collector is the interface for threat intelligence collectors
 type Collector interface {
 	// Collect fetches threat events from the source

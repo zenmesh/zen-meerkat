@@ -73,12 +73,12 @@ func (c *CISAKEVCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
 		return nil, fmt.Errorf("CISA API returned %d: %s", resp.StatusCode, string(body))
 	}
 
 	var catalog KEVCatalog
-	if err := json.NewDecoder(resp.Body).Decode(&catalog); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxFeedResponseBytes)).Decode(&catalog); err != nil {
 		return nil, fmt.Errorf("failed to decode KEV catalog: %w", err)
 	}
 
