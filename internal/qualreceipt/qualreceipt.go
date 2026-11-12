@@ -1,24 +1,14 @@
 // Copyright 2026 Zen Mesh. All rights reserved.
 
-// Package qualreceipt: zen-meerkat's qualification receipt ENVELOPE.
-// It is wire-compatible with the Zen Mesh qualreceipt/v1 shared envelope:
-// same JSON fields, same wire version string, same canonical UTC timestamp
-// form, so existing receipt consumers keep parsing Meerkat receipts
-// unchanged. Meerkat owns this copy outright — the module has no zen-sdk
-// dependency (owner decision, 2026-11-12).
-//
-// LAWS (enforced on emission and available to verifiers):
-//   - identity: the wire version is fixed, product/generation are required
-//     and bounded, At is RFC3339;
-//   - checks: 1..256, unique bounded names, bounded details (a receipt is a
-//     summary, never a payload dump; no secret payloads ride as evidence —
-//     evidence carries references only);
-//   - digests: values are sha256:<64 lowercase hex>;
-//   - canonical digest: domain-separated, deterministic, timestamps
-//     EXCLUDED (two receipts of the same generation+outcome are the same
-//     fact). Domain: "zenmesh/qualreceipt/v1" (the pre-decoupling SDK
-//     envelope used a zen-sdk-prefixed domain; cross-verifying against
-//     receipts minted by the old domain must recompute, not compare).
+// Package qualreceipt: zen-meerkat's qualification receipt ENVELOPE
+// (emission side). It implements the Zen Mesh qualreceipt/v1 SHARED
+// CONTRACT — same JSON fields, same wire version string, same canonical
+// UTC timestamp form, same canonical-digest domain — so receipts minted
+// by this copy verify identically to receipts minted by any other
+// implementation of the contract, before and after the decoupling.
+// Meerkat owns this implementation outright — the module has no zen-sdk
+// dependency (owner decision 2026-11-12, recorded in coordination/
+// OWNER-DECISIONS.md); the shared contract itself is NOT forked.
 package qualreceipt
 
 import (
@@ -35,8 +25,13 @@ import (
 // are refused.
 const Version = "qualreceipt/v1"
 
-// digestDomain separates this digest from every other sha256 use.
-const digestDomain = "zenmesh/qualreceipt/v1"
+// digestDomain separates this digest from every other sha256 use. The
+// string is a FIXED WIRE CONSTANT of the qualreceipt/v1 contract — its
+// historical "zen-sdk" prefix is inherited naming from the shared
+// envelope's contract definition, NOT a module reference. Changing it
+// would silently change every digest for identical receipts (a contract
+// change), so it stays byte-identical to the shared implementation.
+const digestDomain = "zen-sdk/qualreceipt/v1"
 
 // Bounds (a receipt is a bounded summary).
 const (

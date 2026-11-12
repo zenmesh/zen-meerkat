@@ -65,3 +65,18 @@ func TestOperationDigestBindsSurface(t *testing.T) {
 		t.Fatal("surface change must change the operation digest")
 	}
 }
+
+// Print enforces the envelope law on emission: an invalid receipt is never
+// silently printed as pass=true (the shared contract's Marshal refuses;
+// the emission path must be equally honest).
+func TestPrintRefusesInvalidReceipt(t *testing.T) {
+	rec := Run(http.NewServeMux(), "test") // empty mux: failing battery
+	rec.Version = "qualreceipt/v9"         // unknown wire version
+	out := Print(rec)
+	if !strings.Contains(out, `"pass": false`) {
+		t.Fatal("invalid receipt must print pass=false")
+	}
+	if !strings.Contains(out, "receipt_valid") || !strings.Contains(out, "unknown wire version") {
+		t.Fatalf("validation failure must ride the receipt: %s", out)
+	}
+}

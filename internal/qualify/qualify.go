@@ -192,8 +192,16 @@ func RunWith(t Transport, environment string) Receipt {
 	}
 }
 
-// Print writes the canonical JSON receipt.
+// Print writes the canonical JSON receipt. The envelope law is enforced on
+// emission (the shared contract's Marshal refuses an invalid receipt; this
+// emission path is not allowed to silently print one either): an invalid
+// receipt prints as an explicit pass=false receipt carrying the
+// validation failure, so a consumer's exit-code law stays honest.
 func Print(r Receipt) string {
+	if err := r.Validate(); err != nil {
+		r.Pass = false
+		r.Checks = append(r.Checks, Check{Name: "receipt_valid", Pass: false, Detail: err.Error()})
+	}
 	b, _ := json.MarshalIndent(r, "", "  ")
 	return string(b)
 }

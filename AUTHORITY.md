@@ -50,9 +50,17 @@ is never presented as current.
 ## Current status (honest)
 Imported from the kube-zenold archive; the lane treats legacy
 "production-ready" README claims as UNPROVEN until the qualifier and
-packaging exist as evidence. 2026-11-12 (owner decision): the
-`github.com/zenmesh/zen-sdk` dependency was REMOVED — the qualification
-envelope is now Meerkat-owned (`internal/qualreceipt`, wire-compatible
-with the qualreceipt/v1 shared envelope; canonical-digest domain
-`zenmesh/qualreceipt/v1`). The module builds standalone with public
-dependencies only.
+packaging exist as evidence. 2026-11-12 (owner decision, recorded in
+zenmesh workspace coordination/OWNER-DECISIONS.md "Owner removes
+zen-meerkat's zen-sdk dependency"): the `github.com/zenmesh/zen-sdk`
+module dependency was REMOVED — the qualification envelope is an owned,
+emission-side implementation of the SHARED qualreceipt/v1 contract
+(`internal/qualreceipt`): same wire version, JSON field set, bounds law
+and canonical-digest domain (`zen-sdk/qualreceipt/v1` — a fixed wire
+constant of the shared contract, not a module reference). Compatibility
+against the SDK reference implementation is PROVEN by the offline
+contract-diff harness (refusal parity + canonical digest/bytes equality
+over adversarial fixtures, real-binary strict-verifier acceptance,
+pre-decoupling migration parity) at
+dispatch/meerkat/evidence/qualreceipt-diff-20261112/. The module builds
+standalone with public dependencies only.
