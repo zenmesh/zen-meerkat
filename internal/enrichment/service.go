@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kube-zen/zen-meerkat/internal/kev"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
-	"github.com/kube-zen/zen-meerkat/internal/models"
-	"github.com/kube-zen/zen-meerkat/internal/observability"
-	"github.com/kube-zen/zen-meerkat/internal/policy"
+	"github.com/zenmesh/zen-meerkat/internal/kev"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/observability"
+	"github.com/zenmesh/zen-meerkat/internal/policy"
 )
 
 // EPSSEnricherInterface defines the interface for EPSS enrichment

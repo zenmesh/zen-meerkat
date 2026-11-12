@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kube-zen/zen-meerkat/internal/api"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/api"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 func TestR050InjectionBatteryInert(t *testing.T) {

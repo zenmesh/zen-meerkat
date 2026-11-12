@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/httpclient"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/httpclient"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 var (

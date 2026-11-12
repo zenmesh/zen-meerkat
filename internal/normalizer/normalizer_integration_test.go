@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 	"go.uber.org/zap"
 )
 

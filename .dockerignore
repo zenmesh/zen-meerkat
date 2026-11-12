@@ -1,0 +1,14 @@
+# VCS history never enters the build context (generation is stamped via
+# the VCS_REVISION build arg instead).
+.git
+.github
+# Local state and docs not needed in the image
+.env
+.env.*
+data/
+*.out
+*.log
+*.md
+deployments/
+docs/
+migrations/

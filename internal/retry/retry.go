@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 // Config holds retry configuration

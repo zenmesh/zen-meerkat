@@ -80,3 +80,18 @@ func TestPrintRefusesInvalidReceipt(t *testing.T) {
 		t.Fatalf("validation failure must ride the receipt: %s", out)
 	}
 }
+
+// Generation stamp law: the explicit image-build stamp wins (container
+// builds carry no .git — the Dockerfile passes the committing HEAD).
+func TestGenerationStampLaw(t *testing.T) {
+	old := stampedGeneration
+	defer func() { stampedGeneration = old }()
+	stampedGeneration = "feedface000d"
+	if Generation() != "feedface000d" {
+		t.Fatalf("explicit stamp must win, got %q", Generation())
+	}
+	stampedGeneration = ""
+	if Generation() == "" {
+		t.Fatal("generation must never be empty")
+	}
+}

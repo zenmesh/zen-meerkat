@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kube-zen/zen-meerkat/internal/api"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/api"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 // FuzzSearchTerm fuzzes the search boundary the injection battery pinned:

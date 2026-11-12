@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kube-zen/zen-meerkat/internal/api"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/api"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 func mcpSetup(t *testing.T) http.Handler {

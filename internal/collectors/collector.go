@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 // Collector is the interface for threat intelligence collectors

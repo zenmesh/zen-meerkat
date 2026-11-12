@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kube-zen/zen-meerkat/internal/logging"
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 // Engine determines actions for threat events based on policy rules

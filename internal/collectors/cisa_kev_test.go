@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/httpclient"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/httpclient"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
 func TestNewCISAKEVCollector(t *testing.T) {

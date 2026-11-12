@@ -23,7 +23,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kube-zen/zen-meerkat/internal/qualreceipt"
+	"github.com/zenmesh/zen-meerkat/internal/qualreceipt"
 )
 
 // Receipt is the qualification envelope (internal/qualreceipt — the
@@ -73,8 +73,19 @@ func OperationDigest() string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Generation binds the build identity (vcs revision when available).
+// stampedGeneration lets image builds carry the committing HEAD: a
+// container build has no .git in context, so the Dockerfile passes
+// -X ...qualify.stampedGeneration=<rev> explicitly (the runbook law:
+// the generation is stamped from the committing HEAD, never reported as
+// unknown when the identity is available).
+var stampedGeneration string
+
+// Generation binds the build identity (explicit stamp when present, else
+// vcs revision when available).
 func Generation() string {
+	if stampedGeneration != "" {
+		return stampedGeneration
+	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		var rev, modified string
 		for _, s := range bi.Settings {

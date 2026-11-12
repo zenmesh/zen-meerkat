@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 func TestNewController(t *testing.T) {

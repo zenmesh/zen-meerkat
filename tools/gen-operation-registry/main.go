@@ -13,7 +13,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/kube-zen/zen-meerkat/internal/qualify"
+	"github.com/zenmesh/zen-meerkat/internal/qualify"
 )
 
 func main() {

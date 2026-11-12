@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 // mockCollector is a test implementation of Collector

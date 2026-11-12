@@ -6,8 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 // mockPool is a test implementation that simulates database operations

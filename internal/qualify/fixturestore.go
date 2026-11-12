@@ -9,7 +9,7 @@ package qualify
 import (
 	"context"
 
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 type FixtureStore struct{}

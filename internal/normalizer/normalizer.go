@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kube-zen/zen-meerkat/internal/enrichers"
-	"github.com/kube-zen/zen-meerkat/internal/logging"
-	"github.com/kube-zen/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/enrichers"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
 // Normalizer processes and enriches threat events

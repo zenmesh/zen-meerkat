@@ -1,4 +1,4 @@
-module github.com/kube-zen/zen-meerkat
+module github.com/zenmesh/zen-meerkat
 
 go 1.27.0
 
