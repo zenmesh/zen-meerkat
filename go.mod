@@ -6,7 +6,6 @@ require (
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/jackc/pgx/v5 v5.7.6
 	github.com/prometheus/client_golang v1.23.2
-	github.com/zenmesh/zen-sdk v0.0.0
 	go.uber.org/zap v1.27.1
 	golang.org/x/time v0.14.0
 )
@@ -30,5 +29,3 @@ require (
 	golang.org/x/text v0.39.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
-
-replace github.com/zenmesh/zen-sdk => /home/neves/zenmesh/zen-sdk

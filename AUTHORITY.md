@@ -48,7 +48,11 @@ refresh is UNAVAILABLE even with a fresh prior success); stale threat data
 is never presented as current.
 
 ## Current status (honest)
-Imported verbatim from the kube-zenold archive; all 8 test packages green at
-import. The `github.com/kube-zen/shared` replace directive pins the archive
-copy until an import/home decision. Legacy README claimed "production-ready";
-this lane treats that as UNPROVEN until the qualifier and packaging exist.
+Imported from the kube-zenold archive; the lane treats legacy
+"production-ready" README claims as UNPROVEN until the qualifier and
+packaging exist as evidence. 2026-11-12 (owner decision): the
+`github.com/zenmesh/zen-sdk` dependency was REMOVED — the qualification
+envelope is now Meerkat-owned (`internal/qualreceipt`, wire-compatible
+with the qualreceipt/v1 shared envelope; canonical-digest domain
+`zenmesh/qualreceipt/v1`). The module builds standalone with public
+dependencies only.

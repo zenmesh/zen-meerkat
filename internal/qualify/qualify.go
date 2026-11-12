@@ -23,15 +23,17 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zenmesh/zen-sdk/pkg/qualreceipt"
+	"github.com/kube-zen/zen-meerkat/internal/qualreceipt"
 )
 
-// Receipt is the SHARED qualification envelope (zen-sdk pkg/qualreceipt);
-// product semantics (the operation registry, its digest, the battery)
-// stay here. The registry digest rides as a named Digests entry.
+// Receipt is the qualification envelope (internal/qualreceipt — the
+// Meerkat-owned, wire-compatible emission copy; the module carries no
+// zen-sdk dependency). Product semantics (the operation registry, its
+// digest, the battery) stay here. The registry digest rides as a named
+// Digests entry.
 type Receipt = qualreceipt.Receipt
 
-// Check aliases the shared check shape.
+// Check aliases the envelope's check shape.
 type Check = qualreceipt.Check
 
 // Operation is one entry of the canonical operation surface.
