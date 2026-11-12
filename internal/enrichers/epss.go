@@ -32,11 +32,11 @@ type EPSSEnricher struct {
 	// mu guards cache, lastFetch and fetchInFlight: enrichment requests
 	// arrive concurrently and each may trigger the background refresh —
 	// an unsynchronized map swap is a crash, not a quirk.
-	mu           sync.RWMutex
-	cache        map[string]float64 // CVE ID -> EPSS score
-	lastFetch    time.Time
+	mu            sync.RWMutex
+	cache         map[string]float64 // CVE ID -> EPSS score
+	lastFetch     time.Time
 	fetchInFlight bool
-	cacheTTL     time.Duration
+	cacheTTL      time.Duration
 }
 
 // EPSSRecord represents a single EPSS record

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS threat_events (
     is_kev BOOLEAN DEFAULT FALSE,       -- CISA Known Exploited Vulnerability
     title TEXT NOT NULL,
     description TEXT,
-    references TEXT[],                  -- Array of URLs
+    "references" TEXT[],                -- Array of URLs (quoted: reserved SQL keyword)
     published TIMESTAMPTZ,              -- Original publication date
     updated TIMESTAMPTZ,                -- Last update date
     ingested_at TIMESTAMPTZ DEFAULT NOW(), -- When we ingested it

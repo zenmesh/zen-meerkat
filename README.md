@@ -1,546 +1,222 @@
-> ⚠ **STALE-CODE / SUPERSEDED BY THE CURRENTNESS PROJECTION** (docsai staleness CI, 2026-10-08): this document's last update (2026-10-01) predates the repository's latest code change (2026-10-06) by ~4 days. The CURRENT status projection lives at zen-mgmt `generated/docs-portal/CURRENTNESS.md`; verify against the source — tracked on the docs drift register.
-
 # zen-meerkat
 
-Threat intelligence event bus collecting CVEs, advisories, and security bulletins from multiple sources.
+Threat-intelligence collection and enrichment service: it aggregates public
+security intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches
+it with EPSS exploit-probability scores, normalizes it into deduplicated threat
+events, and serves them over a read-only HTTP API and a bounded MCP surface.
 
-**Status**: ✅ Production-ready with comprehensive improvements
+**Status: pre-release.** The code is real and tested (deterministic qualifier,
+30-check battery, adversarial injection probes, contract-differential receipt
+law), but this project is still going through its OSS-readiness review: a
+license decision is pending, CI/public distribution are not yet established,
+and live-feed behavior should be treated as under qualification. See
+[LIMITATIONS](#limitations-and-honest-scope) before relying on it.
 
-**P0 Classification**: Non-P0 service (threat intelligence enrichment). Service failures do not block core UI v2 functionality. Used for CVE enrichment and threat intelligence, but UI v2 can operate without it (with degraded threat intelligence features).
+zen-meerkat is developed as part of [Zen Mesh](https://zen-mesh.io) and is being
+prepared for an independent OSS release. It reports **facts and observations**
+about vulnerabilities — it is deliberately **not** a vulnerability-policy or
+remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 
-## Overview
+## What it does
 
-**Purpose:** Aggregate threat intelligence from NVD, CISA KEV, GitHub Security Advisories, and EPSS
+| Capability | Sources / behavior |
+|---|---|
+| CVE collection | NVD 2.0 API — recent CVEs with CVSS v3.1 scores (retry + rate-limit handling; API key optional) |
+| Known exploitation | CISA KEV catalog — actively-exploited flags, required action metadata |
+| Ecosystem advisories | GitHub Security Advisories (token optional, higher rate limits) |
+| EPSS enrichment | FIRST.org EPSS dataset (JSON with CSV fallback), refreshed daily, cached in-process |
+| Normalization | Deduplication by source checksum, severity/categorization normalization |
+| Risk scoring | Composite score: CVSS base × KEV override × EPSS weighting (deterministic, explainable) |
+| Storage | CockroachDB/PostgreSQL (`pgx`), idempotent migrations embedded in the binary |
+| Caching | Redis (KEV store cache + EPSS layers); Redis is required for `serve` |
+| Surfaces | HTTP API, MCP (JSON-RPC 2.0, read-only tools), CLI (`serve`, `qualify`, `events`, `event`, `version`) |
+| Observability | Prometheus metrics (`:9090/metrics`), structured zap logging, health endpoint |
 
-**Tech Stack:** Go 1.24, CockroachDB, Redis
+**Feed currentness posture:** every collector failure is recorded honestly
+(per-run status in `collector_runs`); the `internal/currentness` law
+(CURRENT / STALE / UNAVAILABLE / AUTH_BLOCKED / RATE_LIMITED / UNKNOWN) is
+implemented and unit-tested as the feed-state vocabulary. **Note:** the
+per-feed currentness states are not yet exposed on the API surface — wiring
+them into `/health` and collector status is on the roadmap; today a feed
+failure surfaces as run status and metrics, not as a per-feed state field.
 
-**Port:** 8080 (API), 9090 (Metrics)
+## Quickstart
 
-**Docker:** `k3d-zen-registry:5000/kubezen/zen-meerkat:latest` (sandbox/dev registry)
+### 1. Zero-dependency fixture qualification (30 seconds)
 
-## Features
+Runs the REAL API handlers in-process against the qualification fixture store
+(no database, no feeds, no network):
 
-### Data Sources
+```console
+$ go run ./cmd qualify --in-process
+{
+  "version": "qualreceipt/v1",
+  "product": "zen-meerkat",
+  "generation": "f7e4ea9…",
+  "environment": "in-process",
+  "checks": [ … 30 checks … ],
+  "pass": true
+}
+```
 
-1. **NVD (National Vulnerability Database)**
-   - CVEs with CVSS scores (v3.1)
-   - CWE classifications
-   - Vendor advisories
-   - Rate limiting support (with API key: 2000 req/10min, without: 10 req/30sec)
+Exit code 0 only on pass. The receipt is generation-bound (built from the
+committing HEAD) and carries a semantic digest of the operation surface, so a
+stale receipt can never green a new generation.
 
-2. **CISA KEV (Known Exploited Vulnerabilities)**
-   - Actively exploited CVEs
-   - Required action dates
-   - Government advisories
-   - Automatically marked as critical severity
+### 2. Disposable local demo (real server, real database, offline feeds)
 
-3. **GitHub Security Advisories**
-   - Package vulnerabilities (npm, Go, Python, etc.)
-   - Ecosystem-specific advisories
-   - Severity scores
-   - Rate limiting support (with token: 5000 req/hour)
+```console
+$ docker compose up -d --build        # meerkat + CockroachDB + Redis
+$ go run ./cmd qualify --api http://localhost:28080
+… battery against the REAL running deployment …
+$ curl -s http://localhost:28080/health
+$ docker compose down -v
+```
 
-4. **EPSS (Exploit Prediction Scoring System)**
-   - Exploit probability scores (0.0-1.0)
-   - Predictive scoring for CVEs
-   - Updated daily from FIRST.org
-   - Enhances risk prioritization beyond CVSS
-   - Supports JSON and CSV formats
+`COLLECTORS_ENABLED=false` (the demo default) serves the API, MCP surface and
+store with **zero outbound feed calls** — fixture-style qualification against
+the real service path. Set `COLLECTORS_ENABLED=true` to run live collection.
 
-### Core Capabilities
+### 3. Run against live feeds
 
-- **Multi-Source Collection**: Collects from NVD, CISA KEV, and GitHub simultaneously
-- **EPSS Enrichment**: Automatically enriches CVEs with exploit probability scores
-- **Normalization**: Deduplicates and normalizes events from different sources
-- **Risk Scoring**: Composite risk score combining CVSS, EPSS, and KEV status
-- **Policy Engine**: Determines actions based on severity and risk (cache purge, brain update, UI banner)
-- **Cache Invalidation**: Automatically invalidates zen-brain cache when critical threats detected
-- **Database Storage**: Stores all threat events in CockroachDB for historical analysis
-- **Collector Status Tracking**: Tracks collector execution history and performance
-
-## Quick Start
-
-### Local Development
+Requires CockroachDB (or PostgreSQL) and Redis:
 
 ```bash
-# 1. Set database
-export CRDB_DSN=postgresql://root@localhost:26257/kube_zen?sslmode=disable
+export CRDB_DSN=postgresql://root@localhost:26257/defaultdb?sslmode=disable
 export REDIS_URL=localhost:6379
-
-# 2. Optional: API keys for rate limits
+export LISTEN_ADDR=127.0.0.1:8080            # bind loopback by default; see Security
+export METRICS_LISTEN_ADDR=127.0.0.1:9090
+# optional, higher feed rate limits:
 export NVD_API_KEY=...
 export GITHUB_TOKEN=...
-
-# 3. Run
-cd zen-saas/zen-meerkat
-go run cmd/main.go
+go run ./cmd serve
 ```
 
-### Docker
+### Docker image
 
 ```bash
-# Build
-./scripts/meerkat-build.sh
-
-# Push
-./scripts/meerkat-push.sh
-
-# Run locally (using sandbox registry)
-docker run --rm \
-  -e CRDB_DSN=postgresql://root@host.docker.internal:26257/kube_zen?sslmode=disable \
-  -e REDIS_URL=host.docker.internal:6379 \
-  -e NVD_API_KEY=... \
-  -e GITHUB_TOKEN=... \
-  k3d-zen-registry:5000/kubezen/zen-meerkat:edge
+docker build --build-arg VCS_REVISION=$(git rev-parse HEAD) -t zen-meerkat:local .
+docker run --rm zen-meerkat:local version          # prints the stamped generation
+docker run --rm zen-meerkat:local qualify --in-process
 ```
+
+The image is multi-stage (`golang:1.27-alpine` builder, non-root
+`alpine:3.20` runtime, `zenuser`), builds with `-trimpath` and stamps the
+generation from the committing HEAD via `VCS_REVISION` (container builds have
+no `.git`; a plain build would honestly report `unknown-generation`).
 
 ## Configuration
 
-### Required
-
-| Variable | Description |
-|----------|-------------|
-| `CRDB_DSN` | CockroachDB connection string |
-| `REDIS_URL` | Redis connection URL (default: redis-saas:6379) |
-
-### Optional
-
 | Variable | Default | Description |
-|----------|---------|-------------|
-| `PORT` | `8080` | HTTP API port |
-| `METRICS_PORT` | `9090` | Prometheus metrics port |
-| `NVD_API_KEY` | - | NVD API key (higher rate limits: 2000 req/10min) |
-| `GITHUB_TOKEN` | - | GitHub API token (higher rate limits: 5000 req/hour) |
-| `POLL_INTERVAL_HOURS` | `1` | Collection interval in hours |
-| `TLS_ENABLED` | `false` | Enable HTTPS |
+|---|---|---|
+| `CRDB_DSN` | — (required) | CockroachDB/PostgreSQL connection string |
+| `REDIS_URL` | `redis-saas:6379` | Redis address (change for standalone use) |
+| `REDIS_PASSWORD` | — | Redis password (optional) |
+| `LISTEN_ADDR` | `:8080` | HTTP API + MCP listen address (set `127.0.0.1:8080` locally) |
+| `METRICS_LISTEN_ADDR` | `:9090` | Prometheus metrics listen address |
+| `COLLECTORS_ENABLED` | `true` | `false` = serve API/store with zero outbound feed calls |
+| `POLL_INTERVAL_HOURS` | `1` | Collection cadence (values < 1 are corrected to 1 with a warning) |
+| `NVD_API_KEY` | — | NVD API key (higher rate limits) |
+| `GITHUB_TOKEN` | — | GitHub token (higher rate limits) |
 
-## API Endpoints
+> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** —
+> older documentation listed them; the actual knobs are the listen addresses
+> above, and TLS is expected to terminate at a fronting proxy.
 
-### Threat Events
+## API
 
-- `GET /api/v1/threat-events` - List recent threat events
-  - Query params: `limit` (default: 100, max: 1000), `severity` (critical/high/medium/low)
-  - Returns: Array of threat event summaries
+All endpoints are **unauthenticated** by design for internal deployment; do
+not expose them beyond loopback/cluster-internal without an authenticating
+proxy (see Security).
 
-- `GET /api/v1/threat-events/search` - Search threat events with filters
-  - Query params:
-    - `cve` - Search by CVE ID (e.g., CVE-2024-1234)
-    - `severity` - Filter by severity
-    - `source` - Filter by source (NVD, CISA_KEV, GITHUB_ADVISORY)
-    - `is_kev` - Filter KEVs only (true/false)
-    - `limit` - Results per page (default: 100, max: 1000)
-    - `offset` - Pagination offset (default: 0)
-  - Returns: Paginated results with metadata
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/health` | GET | Health + DB connectivity check (200 healthy / 503 degraded) |
+| `/api/v1/threat-events` | GET | Recent events (`limit` ≤ 1000, `severity` filter) |
+| `/api/v1/threat-events/search` | GET | Filtered search (`cve`, `severity`, `source`, `is_kev`, `q`, `limit`, `offset`) |
+| `/api/v1/threat-events/{id}` | GET | Full event by ID (description, references, raw data) |
+| `/api/v1/collectors/status` | GET | Collector run history + severity counts (24h window) |
+| `/api/v1/collectors/run` | POST | Trigger a real collection run (one pending run; 429 if busy; 409 when collectors are disabled) |
+| `/api/v1/enrich/cves` | POST | Batch CVE enrichment (EPSS + KEV + metadata, ≤ 1000 CVEs, 1 MiB body bound) |
+| `/mcp` | POST | MCP JSON-RPC 2.0 (read-only tools: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`) |
+| `/metrics` | GET | Prometheus metrics |
 
-- `GET /api/v1/threat-events/{id}` - Get specific threat event by ID
-  - Returns: Full threat event details including description, references, raw data
+Example:
 
-### CVE Enrichment (Real-Time)
-
-- `POST /api/v1/enrich/cves` - Enrich CVEs with EPSS and KEV data
-  - **Purpose**: Real-time enrichment of scanner-detected CVEs before AI analysis
-  - **Request Body**:
-    ```json
-    {
-      "cves": ["CVE-2024-12345", "CVE-2024-67890"]
-    }
-    ```
-  - **Response**:
-    ```json
-    {
-      "enriched": [
-        {
-          "cve": "CVE-2024-12345",
-          "epss": 0.75,
-          "is_kev": true,
-          "cvss": 8.5,
-          "severity": "critical",
-          "risk_score": 100.0,
-          "title": "Remote Code Execution in Kubernetes",
-          "description": "...",
-          "references": ["https://..."],
-          "kev_record": {
-            "cve": "CVE-2024-12345",
-            "date_added": "2024-11-15",
-            "required_action": "Apply updates"
-          }
-        }
-      ],
-      "not_found": ["CVE-2024-67890"],
-      "count": 1
-    }
-    ```
-  - **Features**:
-    - EPSS scores (exploit probability 0.0-1.0)
-    - KEV status (Known Exploited Vulnerabilities)
-    - Composite risk score (CVSS + EPSS + KEV)
-    - CVE metadata (CVSS, severity, title, description, references)
-    - Fast caching (EPSS: 24h, KEV: 1h, Metadata: 6h)
-  - **Performance**: <10ms (p95) with cache hits, <50ms with database lookup
-  - **Rate Limits**: Max 1000 CVEs per request
-  - **Used By**: zen-back for enriching scanner-detected vulnerabilities before AI analysis
-
-### Collectors
-
-- `GET /api/v1/collectors/status` - Get collector status and recent runs
-  - Returns: Collector execution history, event counts by severity, performance metrics
-
-- `POST /api/v1/collectors/run` - Trigger manual collection run
-  - Returns: Status confirmation
-
-### Health
-
-- `GET /health` - Health check with database connectivity
-  - Returns: Health status, collector list, last poll time, event count
-  - Status codes: 200 (healthy), 503 (degraded/unhealthy)
-
-- `GET /metrics` - Prometheus metrics
-
-## Data Processing Pipeline
-
-```
-External Sources (NVD/CISA/GitHub)
-    ↓
-Collectors (with retry logic)
-    ↓
-Normalizer (deduplication, EPSS enrichment)
-    ↓
-Policy Engine (risk scoring, action determination)
-    ↓
-Database Storage (threat_events table)
-    ↓
-Cache Invalidation (Redis cache purge for zen-brain)
+```console
+$ curl -s 'http://127.0.0.1:8080/api/v1/threat-events/search?q=log4j&limit=5'
+{"events":[{"id":"CVE-2021-44228","title":"…","severity":"critical","cvss":10,"is_kev":true,…}],
+ "count":1,"limit":5,"offset":0,"total":1}
 ```
 
-## Database Schema
-
-### threat_events Table
-
-```sql
-CREATE TABLE threat_events (
-    id TEXT PRIMARY KEY,                -- CVE-2024-12345 or GHSA-xxx
-    source TEXT NOT NULL,               -- NVD, CISA_KEV, GITHUB_ADVISORY
-    type TEXT NOT NULL,                 -- CVE, KEV, ADVISORY
-    severity TEXT NOT NULL,             -- critical, high, medium, low
-    cvss FLOAT NOT NULL DEFAULT 0.0,    -- 0.0-10.0
-    epss FLOAT DEFAULT 0.0,             -- 0.0-1.0 (exploit prediction)
-    is_kev BOOLEAN DEFAULT FALSE,       -- CISA Known Exploited Vulnerability
-    title TEXT NOT NULL,
-    description TEXT,
-    references TEXT[],                  -- Array of URLs
-    published TIMESTAMPTZ,
-    updated TIMESTAMPTZ,
-    ingested_at TIMESTAMPTZ DEFAULT NOW(),
-    components TEXT[],                  -- [kubernetes, docker, etc.]
-    actions TEXT[],                     -- [cache_purge, brain_update, ui_banner]
-    risk_score FLOAT DEFAULT 0.0,       -- 0.0-100.0 (composite score)
-    raw_data JSONB,
-    checksum TEXT UNIQUE                -- For deduplication
-);
-```
-
-### collector_runs Table
-
-```sql
-CREATE TABLE collector_runs (
-    id UUID PRIMARY KEY,
-    collector_name TEXT NOT NULL,
-    status TEXT NOT NULL,               -- success, failed, partial
-    events_collected INT NOT NULL,
-    events_stored INT NOT NULL,
-    duration_ms INT NOT NULL,
-    error_message TEXT,
-    started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ
-);
-```
-
-## Risk Scoring
-
-The policy engine calculates a composite risk score (0.0-100.0) combining:
-
-1. **CVSS Base Score** (0-100): `CVSS * 10`
-2. **KEV Multiplier**: If KEV, score = 100.0 (maximum risk)
-3. **EPSS Multiplier**: 
-   - High EPSS (>0.5): +30 points
-   - Medium EPSS (>0.1): +15 points
-   - Low EPSS (>0.0): +5 points
-
-**Example:**
-- CVE with CVSS 7.5, EPSS 0.6, not KEV
-- Score = (7.5 * 10) + (0.6 * 30) = 75 + 18 = 93.0
-
-## Policy Actions
-
-Based on risk score and severity, the policy engine determines actions:
-
-- **cache_purge**: Invalidate zen-brain's CVE context cache
-- **brain_update**: Trigger AI knowledge update
-- **ui_banner**: Show banner in UI for critical threats
-
-**Action Rules:**
-- KEV or CVSS >= 9.0: All actions
-- CVSS >= 7.0: brain_update, ui_banner
-- CVSS >= 4.0: brain_update
-
-## Monitoring
-
-### Prometheus Metrics
-
-**Collector Metrics:**
-- `meerkat_collector_runs_total` - Collector runs by status
-- `meerkat_collector_duration_seconds` - Collection duration histogram
-- `meerkat_collector_events_collected_total` - Events collected by collector
-- `meerkat_collector_errors_total` - Collector errors by type
-
-**Threat Event Metrics:**
-- `meerkat_threat_events_stored_total` - Events stored by source and severity
-- `meerkat_threat_events_by_severity` - Current count by severity (gauge)
-- `meerkat_threat_events_kev_total` - Current KEV count (gauge)
-
-**EPSS Metrics:**
-- `meerkat_epss_enriched_total` - CVEs enriched with EPSS scores
-- `meerkat_epss_cache_size` - EPSS cache size (gauge)
-- `meerkat_epss_fetch_duration_seconds` - EPSS fetch duration
-
-**Cache Metrics:**
-- `meerkat_cache_invalidations_total` - Cache invalidations by mode and reason
-- `meerkat_cache_keys_invalidated_total` - Keys invalidated by namespace
-
-**API Metrics:**
-- `meerkat_api_requests_total` - API requests by method, endpoint, status
-- `meerkat_api_request_duration_seconds` - API request duration histogram
-
-**Database Metrics:**
-- `meerkat_database_queries_total` - Database queries by operation and status
-- `meerkat_database_query_duration_seconds` - Query duration histogram
-
-**Health Metrics:**
-- `meerkat_health_check_status` - Health check status by component (1=healthy, 0=unhealthy)
-
-### Alerts
-
-```promql
-# Collector failing
-rate(meerkat_collector_errors_total[5m]) > 0.1
-
-# No new threats in 24h (stale data)
-time() - meerkat_last_collection_timestamp > 86400
-
-# High error rate
-rate(meerkat_collector_errors_total[5m]) / rate(meerkat_collector_runs_total[5m]) > 0.1
-
-# Database connectivity issues
-meerkat_health_check_status{component="database"} == 0
-```
-
-## Error Handling & Retry Logic
-
-### Collector Retry Logic
-
-All collectors implement retry logic with exponential backoff:
-
-- **Max Retries**: 3 attempts
-- **Initial Delay**: 1 second
-- **Backoff**: Exponential (2x multiplier)
-- **Max Delay**: 30 seconds
-- **Jitter**: ±20% to prevent thundering herd
-
-**Retryable Errors:**
-- Network timeouts
-- Connection refused/reset
-- HTTP 429 (Rate Limited)
-- HTTP 5xx (Server Errors)
-
-**Non-Retryable Errors:**
-- HTTP 4xx (Client Errors, except 429)
-- Invalid API responses
-
-### Graceful Degradation
-
-- If one collector fails, others continue
-- Partial success is tracked in `collector_runs` table
-- EPSS enrichment failures don't block collection
-- Cache invalidation failures are logged but don't fail collection
-
-## Production Deployment
-
-### Kubernetes Deployment
-
-```yaml
-env:
-- name: CRDB_DSN
-  valueFrom:
-    secretKeyRef:
-      name: zen-shared
-      key: DATABASE_URL
-- name: REDIS_URL
-  value: redis-saas:6379
-- name: NVD_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: threat-intel-secrets
-      key: nvd-api-key
-- name: GITHUB_TOKEN
-  valueFrom:
-    secretKeyRef:
-      name: threat-intel-secrets
-      key: github-token
-- name: POLL_INTERVAL_HOURS
-  value: "1"
-```
-
-### Build & Deploy
-
-```bash
-# Build Docker image
-./scripts/meerkat-build.sh
-
-# Push to sandbox registry (k3d-zen-registry:5000)
-./scripts/meerkat-push.sh
-
-# Redeploy to Kubernetes
-./scripts/meerkat-redeploy.sh
-```
-
-## Troubleshooting
-
-### Collector not running
-
-```bash
-# Check interval
-echo $POLL_INTERVAL_HOURS
-
-# Trigger manually
-curl -X POST http://localhost:8080/api/v1/collectors/run
-
-# Check collector status
-curl http://localhost:8080/api/v1/collectors/status
-
-# Check logs
-kubectl logs -n zen-saas -l app=zen-meerkat
-```
-
-### NVD rate limited
-
-```bash
-# With API key: 2000 requests/10min
-# Without: 10 requests/30sec
-
-# Set API key
-export NVD_API_KEY=...
-
-# Check collector status for rate limit errors
-curl http://localhost:8080/api/v1/collectors/status | jq '.runs[] | select(.error_message | contains("429"))'
-```
-
-### EPSS enrichment failing
-
-```bash
-# Check EPSS cache size
-curl http://localhost:9090/metrics | grep meerkat_epss_cache_size
-
-# Check EPSS fetch duration
-curl http://localhost:9090/metrics | grep meerkat_epss_fetch_duration_seconds
-
-# EPSS API may be slow or unavailable - service continues with CVSS-only scoring
-```
-
-### Database connectivity issues
-
-```bash
-# Check health endpoint
-curl http://localhost:8080/health
-
-## Operational Checks
-
-**Ops Check Script:**
-
-```bash
-ENVIRONMENT=<env> ./scripts/ci/zen-meerkat-ops-check.sh
-```
-
-**What it checks:**
-- `/health` endpoint returns 200 with healthy status
-- Validates health JSON response if available
-- Prints summary: `zen-meerkat(<env>): OK|DEGRADED|FAIL` with reasons
-
-**Status meanings:**
-- **`OK`**: Health endpoint returns 200 with healthy status
-- **`DEGRADED`**: Health endpoint returns 200 but status is not "healthy", or endpoint not found
-- **`FAIL`**: Health endpoint returns 5xx, timeout, or unreachable
-
-**Integration:**
-- **Daily P0 health**: Meerkat status is included in daily P0 health JSON as `meerkat.status` and `meerkat.reasons`
-- **Non-P0 classification**: Meerkat status does NOT affect `all_green` calculation - it's informational only
-- **Platform operations**: Meerkat failures are informational unless explicitly required for a scenario
-
-**See also:**
-- [Platform Guardrails](../../docs/06-administration/PLATFORM_GUARDRAILS.md#zen-meerkat-ops-check-non-p0) - Full documentation on meerkat ops checks and non-P0 classification
-
-# Verify database connection
-psql "$CRDB_DSN" -c "SELECT COUNT(*) FROM threat_events;"
-
-# Check collector runs table
-psql "$CRDB_DSN" -c "SELECT * FROM collector_runs ORDER BY started_at DESC LIMIT 5;"
-```
-
-## Integration with zen-brain
-
-zen-meerkat integrates with zen-brain for AI-powered remediation proposal generation:
-
-### Cache Invalidation
-
-When critical threats are detected, zen-meerkat invalidates zen-brain's cache:
-
-1. **Cache Invalidation**: When KEV or critical CVSS >= 9.0 events are detected, zen-meerkat invalidates Redis cache patterns:
-   - `ai:retrieval:cve:{component}:*`
-   - `ai:retrieval:security:*`
-   - `ai:answers:remediation:*`
-
-2. **Rate Limiting**: Cache invalidations are rate-limited (3/hour/namespace) to prevent cache stampede, except for KEV events which bypass rate limits.
-
-3. **Automatic Refresh**: zen-brain fetches fresh CVE context on next analysis after cache invalidation.
-
-### CVE Knowledge Index
-
-zen-brain maintains a CVE knowledge index for AI prompt patching:
-
-1. **CVE Mitigations Table**: Stores detailed mitigation/remediation text for CVEs in `cve_mitigations` table
-2. **Knowledge Upsert Endpoint**: `POST /ai/v1/knowledge/upsert` - Allows storing CVE mitigation text for AI context
-3. **Prompt Patching**: zen-brain automatically appends relevant security bulletins to AI system prompts based on:
-   - CVE IDs extracted from events
-   - Recent critical threats from `threat_events` table
-   - Stored mitigation text from `cve_mitigations` table
-
-### Remediation Proposal Generation
-
-zen-brain can generate remediation proposals for threat events from zen-meerkat:
-
-1. **Proposal Job Endpoint**: `POST /ai/v1/proposals/generate` - Generates AI-based remediation proposals for threats
-2. **Threat Querying**: Queries `threat_events` table to find threats requiring proposals
-3. **Prioritization**: Prioritizes KEV threats, high CVSS (>=9.0), and high EPSS (>0.7) threats
-4. **AI Analysis**: Uses prompt-patched AI analysis to generate context-aware remediation proposals
-5. **Proposal Storage**: Stores proposals in `ai_proposals` and `remediations` tables for review and application
-
-### Data Flow
-
-```
-zen-meerkat (threat_events table)
-    ↓
-zen-brain queries threats
-    ↓
-zen-brain patches prompts with CVE mitigations
-    ↓
-zen-brain generates AI remediation proposals
-    ↓
-zen-brain stores proposals in database
-    ↓
-Proposals available for review/application
-```
-
-## Related Documentation
-
-- [Threat Intelligence Architecture](../../docs/01-architecture/COMPREHENSIVE_ARCHITECTURE.md)
-- [Database Schema](../../infrastructure/database/README.md)
-- [EPSS Integration](../../docs/20-product/EPSS_INTEGRATION.md)
+`total` is the honest matched-count **within the fetched window** (the store
+fetch is bounded at `limit+offset`); it is not a global count.
+
+## Qualification law
+
+`meerkat qualify` is the product-owned deterministic qualifier:
+
+- `--in-process` runs the 30-check battery (API battery + 27-probe injection
+  battery) against the REAL handlers over the fixture store — zero
+  dependencies;
+- `--api URL` runs the same battery against a RUNNING deployment over HTTP;
+- the receipt (`qualreceipt/v1` envelope) is generation-bound, carries the
+  operation-registry digest, and is emitted only after passing the envelope
+  validation law (an invalid receipt can never print as `pass: true`).
+
+Fixture qualification proves surface semantics; it is NOT live-feed or
+live-cluster evidence and is never presented as such.
+
+## Architecture notes
+
+- **One mux law**: the API route table lives in exactly one place and is
+  shared verbatim by `serve`, the MCP transport (synthetic requests to the
+  real handlers — backend parity by construction) and the in-process
+  qualifier — the surfaces cannot drift.
+- **Bounded outbound posture**: the shared HTTP client enforces timeouts, a
+  TLS 1.2 floor, optional rate limiting, and retry (429/5xx/transport only,
+  body-replayability-aware). Feed response decodes are byte-bounded.
+- **Migrations are embedded** (`go:embed`) and idempotent; applied at startup.
+- **Event IDs** (`CVE-…`, `GHSA-…`) are the primary keys; deduplication uses
+  per-source checksums; storage is UPSERT-on-conflict.
+
+## Security
+
+- The service carries **no authentication layer**: it is designed for
+  cluster-internal / loopback deployment behind an authenticating front.
+  For any shared or semi-public exposure, put an authenticating reverse
+  proxy in front and bind loopback (`LISTEN_ADDR=127.0.0.1:8080`).
+- `POST /api/v1/collectors/run` and `/api/v1/enrich/cves` are
+  mutation-shaped endpoints (collection/enrichment of Meerkat's OWN store —
+  never estate effects); they are unauthenticated like the rest of the API.
+- Secrets (`NVD_API_KEY`, `GITHUB_TOKEN`, `REDIS_PASSWORD`) are read from the
+  environment; nothing is logged at any level. In Zen-managed profiles,
+  credentials live in governed Lock custody — this standalone profile uses
+  plain environment variables and says so.
+- Please report vulnerabilities privately — see
+  [SECURITY.md](SECURITY.md) (no public issue for security reports).
+
+## Limitations and honest scope
+
+- **Pre-release**: license decision, CI hardening and public distribution
+  are pending; do not redistribute until the license lands.
+- **No per-feed currentness on the API yet** (the law library exists; the
+  exposure is roadmap — see above).
+- **Search pagination is windowed**: results and `total` are bounded by
+  `limit+offset` per request, not global counts.
+- **Risk scores are deterministic heuristics** (CVSS/KEV/EPSS composition) —
+  they are observations to inform triage, not policy decisions.
+- **Redis is required** for `serve` (KEV cache + invalidation paths); there
+  is no Redis-less mode.
+- **`zen-brain` cache invalidation**: in the Zen-internal profile the
+  collection loop purges `ai:*` cache namespaces on critical events. This is
+  a real cross-component side effect wired in `internal/cache`; standalone
+  users running a bare Redis get harmless no-op SCAN/DEL cycles.
+- Feed coverage follows the sources' own terms and rate limits; enrichment
+  facts are observations, not a completeness guarantee.
+
+## Related documentation
+
+- [AUTHORITY.md](AUTHORITY.md) — what Meerkat is and is not (facts-only authority)
+- [docs/RUNBOOK.md](docs/RUNBOOK.md) — operations, qualification, building
+- [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)

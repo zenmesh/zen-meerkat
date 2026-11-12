@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-redis/redis/v8"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/zenmesh/zen-meerkat/internal/api"
 	"github.com/zenmesh/zen-meerkat/internal/cache"
 	"github.com/zenmesh/zen-meerkat/internal/collectors"
@@ -27,7 +28,6 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/normalizer"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
 	"github.com/zenmesh/zen-meerkat/internal/qualify"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -213,9 +213,15 @@ func runServer() {
 	// Wire the documented collectors.run surface to the REAL loop: the
 	// handler deposits a token, the collection loop consumes it. Buffered
 	// size 1 = at most one pending run (a burst of triggers collapses into
-	// the next iteration — never a pile-up).
-	collectionTrigger := make(chan struct{}, 1)
-	apiHandler.SetCollectionTrigger(collectionTrigger)
+	// the next iteration — never a pile-up). The handler is wired ONLY
+	// when the loop will actually run: a trigger into a dead channel would
+	// be a fake "triggered" — the disabled profile answers 409 instead.
+	collectorsEnabled := getEnv("COLLECTORS_ENABLED", "true") != "false"
+	var collectionTrigger chan struct{}
+	if collectorsEnabled {
+		collectionTrigger = make(chan struct{}, 1)
+		apiHandler.SetCollectionTrigger(collectionTrigger)
+	}
 
 	// Start API server with trace propagation middleware
 	// The route table lives in ONE place: apiMux (shared with the in-process qualifier).
@@ -264,7 +270,7 @@ func runServer() {
 
 	// Start collection loop (skipped entirely when disabled — the offline
 	// demo/profile serves the API over the store with zero outbound calls).
-	if getEnv("COLLECTORS_ENABLED", "true") == "false" {
+	if !collectorsEnabled {
 		logger.Info(ctx, "Collectors disabled (COLLECTORS_ENABLED=false)", logging.Op("startup"))
 	} else {
 		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, store, collectionTrigger, pollInterval)

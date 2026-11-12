@@ -184,7 +184,7 @@ func (s *Service) getMetadataFromDB(ctx context.Context, cveIDs []string) (map[s
 
 	// Build query with IN clause
 	query := `
-		SELECT id, cvss, severity, title, description, references, published, updated
+		SELECT id, cvss, severity, title, description, "references", published, updated
 		FROM threat_events
 		WHERE id = ANY($1)
 	`

@@ -67,7 +67,7 @@ func (s *Store) GetByID(ctx context.Context, id string) (*models.ThreatEvent, er
 	query := `
 		SELECT id, source, type, severity, cvss, epss, is_kev,
 		       title, description, published, updated, ingested_at,
-		       components, actions, risk_score, references, raw_data
+		       components, actions, risk_score, "references", raw_data
 		FROM threat_events
 		WHERE id = $1
 	`
@@ -140,7 +140,7 @@ func (s *Store) Store(ctx context.Context, events []*models.ThreatEvent) error {
 	query := `
 		INSERT INTO threat_events (
 			id, source, type, severity, cvss, epss, is_kev,
-			title, description, references, published, updated, ingested_at,
+			title, description, "references", published, updated, ingested_at,
 			components, actions, risk_score, raw_data, checksum
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18

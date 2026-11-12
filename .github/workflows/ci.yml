@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: build / vet / race tests / gofmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          check-latest: true
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: gofmt (no diffs allowed)
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "gofmt needed:"; echo "$out"; exit 1
+          fi
+      - name: Race tests
+        run: go test -race ./...
+      - name: In-process qualifier (real battery at HEAD)
+        run: go run ./cmd qualify --in-process | tee /tmp/receipt.json
+      - name: Qualifier receipt must pass
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          r = json.load(open("/tmp/receipt.json"))
+          if not r.get("pass") or r.get("product") != "zen-meerkat" or r.get("version") != "qualreceipt/v1":
+              sys.exit(f"qualifier receipt failed: {r.get('pass')} {r.get('product')}")
+          print(f"receipt ok: {len(r['checks'])} checks, generation {r['generation'][:12]}")
+          EOF
+
+  govulncheck:
+    name: dependency vulnerability scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          check-latest: true
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  docker:
+    name: image build + in-container qualify
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build image (generation stamped from HEAD)
+        run: |
+          docker build --build-arg VCS_REVISION=$(git rev-parse HEAD) -t zen-meerkat:ci .
+      - name: In-container smoke (version + zero-dependency qualifier)
+        run: |
+          docker run --rm zen-meerkat:ci version
+          docker run --rm zen-meerkat:ci qualify --in-process > /tmp/img-receipt.json
+          python3 -c "import json; r=json.load(open('/tmp/img-receipt.json')); assert r['pass'] and len(r['checks'])==30, r; print('in-container battery: 30/30')"
