@@ -25,6 +25,7 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/mcp"
 	"github.com/zenmesh/zen-meerkat/internal/migrations"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/normalizer"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
 	"github.com/zenmesh/zen-meerkat/internal/qualify"
@@ -199,7 +200,30 @@ func runServer() {
 	// Initialize processing pipeline
 	norm := normalizer.NewNormalizer(logger)
 	policyEngine := policy.NewEngine(logger)
-	cacheController := cache.NewController(logger, redisClient)
+
+	// Cache invalidation is OPT-IN (least privilege): the default deletes
+	// nothing on the configured Redis. Enabling requires an explicit
+	// pattern allowlist — see README "Cache invalidation". The Zen-internal
+	// ai:* purge profile is one documented configuration, never a default.
+	cacheConfig := cache.Config{
+		Enabled: getEnv("CACHE_INVALIDATION_ENABLED", "false") == "true",
+	}
+	if cacheConfig.Enabled {
+		for _, p := range strings.Split(getEnv("CACHE_INVALIDATION_PATTERNS", ""), ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				cacheConfig.Patterns = append(cacheConfig.Patterns, p)
+			}
+		}
+	}
+	cacheController, err := cache.NewController(logger, redisClient, cacheConfig)
+	if err != nil {
+		logger.Fatal(ctx, "Invalid cache invalidation configuration", err, logging.Op("startup"))
+	}
+	logCacheGrant := "disabled (no deletes)"
+	if cacheConfig.Enabled {
+		logCacheGrant = fmt.Sprintf("%d pattern(s)", len(cacheConfig.Patterns))
+	}
+	logger.Info(ctx, "Cache invalidation grant", logging.Op("startup"), logging.String("state", logCacheGrant))
 
 	// Initialize enrichment components
 	epssEnricher := enrichers.NewEPSSEnricher(logger)
@@ -320,7 +344,13 @@ func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 	}
 }
 
-// runCollection executes one collection cycle with status tracking
+// runCollection executes one collection cycle with status tracking.
+// FEED VISIBILITY LAW: every collector records its OWN run row (the
+// collector_runs table + /api/v1/collectors/status already carry
+// per-collector rows), so a failing feed is visible per-feed through the
+// existing API contract — not only as an aggregate. Stored counts are
+// recorded on the aggregate row (normalization happens after collection);
+// per-collector rows honestly record COLLECTED counts.
 func runCollection(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
@@ -329,11 +359,28 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	logger.Info(ctx, "Starting collection cycle...", logging.Op("collection"))
 	start := time.Now()
 
-	// Collect from all sources
-	events, err := registry.CollectAll(ctx)
-	if err != nil {
+	// Collect from each source, recording each feed's own run row.
+	var allEvents []*models.ThreatEvent
+	failedCollectors := make([]string, 0)
+	for _, collector := range registry.GetAll() {
+		cStart := time.Now()
+		events, err := collector.Collect(ctx)
+		durationMs := int(time.Since(cStart).Milliseconds())
+		if err != nil {
+			logger.Error(ctx, "Collector failed", err, logging.Op("collection"),
+				logging.String("collector", collector.Name()))
+			failedCollectors = append(failedCollectors, collector.Name())
+			_ = store.RecordCollectorRun(ctx, collector.Name(), "failed", 0, 0, durationMs, err.Error())
+			continue
+		}
+		allEvents = append(allEvents, events...)
+		_ = store.RecordCollectorRun(ctx, collector.Name(), "success", len(events), 0, durationMs, "")
+	}
+	events := allEvents
+
+	if len(failedCollectors) == len(registry.GetAll()) && len(registry.GetAll()) > 0 {
+		err := fmt.Errorf("all collectors failed: %s", strings.Join(failedCollectors, ", "))
 		logger.Error(ctx, "Collection failed", err, logging.Op("collection"))
-		// Record failed run
 		duration := time.Since(start)
 		store.RecordCollectorRun(ctx, "all", "failed", 0, 0, int(duration.Milliseconds()), err.Error())
 		return
@@ -379,11 +426,22 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 
 	duration := time.Since(start)
 	status := "success"
+	aggregateDetail := ""
+	if len(failedCollectors) > 0 {
+		// Graceful degradation is honest: a cycle with any failed feed is
+		// "partial" and names the feeds (visible on the status endpoint).
+		status = "partial"
+		aggregateDetail = "failed feeds: " + strings.Join(failedCollectors, ", ")
+	}
 	if cacheErrors > 0 {
 		status = "partial"
+		if aggregateDetail != "" {
+			aggregateDetail += "; "
+		}
+		aggregateDetail += fmt.Sprintf("%d cache invalidation error(s)", cacheErrors)
 	}
 
-	store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), "")
+	store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), aggregateDetail)
 
 	logger.Info(ctx, "Collection cycle complete",
 		logging.Op("collection"),

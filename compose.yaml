@@ -5,6 +5,10 @@
 #   curl -s http://localhost:28080/health
 #   docker compose down -v                              # everything is disposable
 #
+# Published ports bind to 127.0.0.1 ONLY (unauthenticated surfaces — see
+# README Security). The cache-invalidation grant is DISABLED by default;
+# this demo deletes nothing on Redis.
+#
 # COLLECTORS_ENABLED=false keeps the demo fully offline: the API, MCP
 # surface, store and qualifier run for real; no feed is contacted. Set
 # COLLECTORS_ENABLED=true (and NVD_API_KEY/GITHUB_TOKEN if you have them)
@@ -64,9 +68,12 @@ services:
       LISTEN_ADDR: ":8080"
       METRICS_LISTEN_ADDR: ":9090"
       COLLECTORS_ENABLED: "false"
+    # Loopback host binding: the API and mutation-shaped collector
+    # endpoints are UNAUTHENTICATED — a demo must never listen on all
+    # host interfaces. Opt out only with an explicit edit.
     ports:
-      - "28080:8080"
-      - "29090:9090"
+      - "127.0.0.1:28080:8080"
+      - "127.0.0.1:29090:9090"
 
 volumes:
   crdb-demo:

@@ -1,7 +1,14 @@
+// Copyright 2026 Zen Mesh. All rights reserved.
+
+// CACHE INVALIDATION LAW: disabled by default (Redis never touched);
+// enabling requires an explicit, prefixed pattern grant; grants expand
+// boundedly; the limiter is per-pattern and concurrency-safe.
 package cache
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,204 +17,173 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
-func TestNewController(t *testing.T) {
-	logger := logging.NewLogger("cache-test")
-	redisClient := redis.NewClient(&redis.Options{
-		Addr: "localhost:6379", // Won't connect in unit tests
-	})
-
-	controller := NewController(logger, redisClient)
-
-	if controller == nil {
-		t.Fatal("NewController returned nil")
-	}
-
-	if controller.logger == nil {
-		t.Error("logger is nil")
-	}
-
-	if controller.redisClient == nil {
-		t.Error("redisClient is nil")
-	}
-
-	if controller.rateLimiter == nil {
-		t.Error("rateLimiter is nil")
-	}
-}
-
-func TestController_Invalidate_NoAction(t *testing.T) {
-	logger := logging.NewLogger("cache-test")
-	redisClient := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
-	controller := NewController(logger, redisClient)
-
-	event := &models.ThreatEvent{
-		ID:      "CVE-2024-1234",
-		Actions: []string{"brain_update"}, // No cache_purge
-	}
-
-	ctx := context.Background()
-	err := controller.Invalidate(ctx, event)
-
+func disabledController(t *testing.T) *Controller {
+	t.Helper()
+	// Client points at an unreachable address: if the disabled path ever
+	// touched Redis, this test would hang/fail loudly.
+	c, err := NewController(logging.NewLogger("cache-test"),
+		redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 200 * time.Millisecond}),
+		Config{})
 	if err != nil {
-		t.Errorf("expected no error, got %v", err)
+		t.Fatalf("zero-value config must be valid: %v", err)
 	}
+	return c
 }
 
-func TestController_Invalidate_KEVBypassRateLimit(t *testing.T) {
-	logger := logging.NewLogger("cache-test")
-	redisClient := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
-	controller := NewController(logger, redisClient)
-
-	// Exhaust rate limiter
-	for i := 0; i < 3; i++ {
-		controller.rateLimiter.Allow("cache_purge")
-	}
-
-	// KEV event should bypass rate limit (won't fail due to rate limit)
+// The zero Config deletes nothing, ever — even for a cache_purge KEV
+// event. This is the standalone-safety law.
+func TestDisabledByDefaultNeverTouchesRedis(t *testing.T) {
+	c := disabledController(t)
 	event := &models.ThreatEvent{
 		ID:         "CVE-2024-1234",
 		IsKEV:      true,
-		Actions:    []string{"cache_purge"},
+		Severity:   "critical",
+		Actions:    []string{"cache_purge", "brain_update"},
 		Components: []string{"kubernetes"},
 	}
-
-	ctx := context.Background()
-	// This will fail due to Redis connection, but not due to rate limit
-	err := controller.Invalidate(ctx, event)
-
-	// Should not be a rate limit error
-	if err != nil && err.Error() == "rate limit exceeded" {
-		t.Error("KEV should bypass rate limit")
+	start := time.Now()
+	if err := c.Invalidate(context.Background(), event); err != nil {
+		t.Fatalf("disabled controller must be an honest no-op, got %v", err)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatal("disabled path must not wait on Redis (it must never be contacted)")
 	}
 }
 
-func TestController_Invalidate_RateLimitExceeded(t *testing.T) {
-	logger := logging.NewLogger("cache-test")
-	redisClient := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
-	controller := NewController(logger, redisClient)
-
-	// Exhaust rate limiter
-	for i := 0; i < 3; i++ {
-		controller.rateLimiter.Allow("cache_purge")
-	}
-
-	// Non-KEV event should be rate limited
-	event := &models.ThreatEvent{
-		ID:         "CVE-2024-1234",
-		IsKEV:      false,
-		Actions:    []string{"cache_purge"},
-		Components: []string{"kubernetes"},
-	}
-
-	ctx := context.Background()
-	err := controller.Invalidate(ctx, event)
-
-	if err == nil {
-		t.Error("expected rate limit error, got nil")
-	}
-
-	if err.Error() != "rate limit exceeded" {
-		t.Errorf("expected rate limit error, got: %v", err)
-	}
-}
-
-func TestController_DetermineNamespaces(t *testing.T) {
-	logger := logging.NewLogger("cache-test")
-	redisClient := redis.NewClient(&redis.Options{Addr: "localhost:6379"})
-	controller := NewController(logger, redisClient)
-
-	testCases := []struct {
-		event         *models.ThreatEvent
-		expectedCount int
-		name          string
+func TestConfigValidateLaw(t *testing.T) {
+	cases := []struct {
+		name    string
+		config  Config
+		wantErr bool
 	}{
-		{
-			event: &models.ThreatEvent{
-				Components: []string{"kubernetes", "docker"},
-			},
-			expectedCount: 2, // One per component
-			name:          "with components",
-		},
-		{
-			event: &models.ThreatEvent{
-				IsKEV:      true,
-				Components: []string{"kubernetes"},
-			},
-			expectedCount: 3, // Component + 2 general caches
-			name:          "KEV with components",
-		},
-		{
-			event: &models.ThreatEvent{
-				Severity:   "critical",
-				Components: []string{"kubernetes"},
-			},
-			expectedCount: 3, // Component + 2 general caches
-			name:          "critical with components",
-		},
-		{
-			event: &models.ThreatEvent{
-				Components: []string{},
-			},
-			expectedCount: 1, // General security cache
-			name:          "no components",
-		},
+		{"disabled empty is fine", Config{}, false},
+		{"enabled without patterns refused", Config{Enabled: true}, true},
+		{"bare wildcard refused", Config{Enabled: true, Patterns: []string{"*"}}, true},
+		{"wildcard-only namespace refused", Config{Enabled: true, Patterns: []string{":*"}}, true},
+		{"question-mark-only refused", Config{Enabled: true, Patterns: []string{"?"}}, true},
+		{"literal prefix accepted", Config{Enabled: true, Patterns: []string{"myapp:cve:*"}}, false},
+		{"component placeholder accepted", Config{Enabled: true, Patterns: []string{"myapp:cve:{component}:*"}}, false},
+		{"one bad pattern fails the whole grant", Config{Enabled: true, Patterns: []string{"ok:*", "**"}}, true},
 	}
-
-	for _, tc := range testCases {
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			namespaces := controller.determineNamespaces(tc.event)
-
-			if len(namespaces) != tc.expectedCount {
-				t.Errorf("expected %d namespaces, got %d: %v", tc.expectedCount, len(namespaces), namespaces)
+			err := tc.config.Validate()
+			if tc.wantErr && err == nil {
+				t.Fatal("expected refusal, got acceptance")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("expected acceptance, got %v", err)
 			}
 		})
 	}
+	// Construction carries the same law (fail-closed at startup).
+	if _, err := NewController(logging.NewLogger("t"), nil, Config{Enabled: true}); err == nil {
+		t.Fatal("NewController must refuse enabled-without-patterns")
+	}
 }
 
-func TestRateLimiter_Allow(t *testing.T) {
-	limiter := NewRateLimiter(3, time.Hour)
-
-	// Should allow first 3 requests
-	for i := 0; i < 3; i++ {
-		if !limiter.Allow("test") {
-			t.Errorf("expected request %d to be allowed", i+1)
+func TestDetermineNamespacesBoundedAndSubstituted(t *testing.T) {
+	c, err := NewController(logging.NewLogger("cache-test"), nil, Config{
+		Enabled:  true,
+		Patterns: []string{"grant:cve:{component}:*", "grant:security:*"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := &models.ThreatEvent{Components: []string{"kubernetes", "docker"}}
+	ns := c.determineNamespaces(event)
+	want := []string{"grant:cve:kubernetes:*", "grant:cve:docker:*", "grant:security:*"}
+	if len(ns) != len(want) {
+		t.Fatalf("got %v want %v", ns, want)
+	}
+	for i := range want {
+		if ns[i] != want[i] {
+			t.Fatalf("got %v want %v", ns, want)
 		}
 	}
 
-	// Should deny 4th request
-	if limiter.Allow("test") {
-		t.Error("expected 4th request to be denied")
+	// No components: placeholder patterns contribute nothing.
+	ns = c.determineNamespaces(&models.ThreatEvent{})
+	if len(ns) != 1 || ns[0] != "grant:security:*" {
+		t.Fatalf("component-less event must expand only literal patterns, got %v", ns)
+	}
+
+	// Expansion bound: patterns×components beyond the cap are dropped.
+	many := make([]string, 40)
+	for i := range many {
+		many[i] = string(rune('a' + i%26))
+	}
+	ns = c.determineNamespaces(&models.ThreatEvent{Components: many})
+	if len(ns) > maxNamespacesPerCycle {
+		t.Fatalf("expansion bound violated: %d", len(ns))
 	}
 }
 
-func TestRateLimiter_Refill(t *testing.T) {
-	limiter := NewRateLimiter(2, 100*time.Millisecond)
+func TestRateLimiterPerOperationAndConcurrent(t *testing.T) {
+	rl := NewRateLimiter(3, 50*time.Millisecond)
 
-	// Exhaust tokens
-	limiter.Allow("test")
-	limiter.Allow("test")
-
-	if limiter.Allow("test") {
-		t.Error("expected request to be denied after exhausting tokens")
+	for i := 0; i < 3; i++ {
+		if !rl.Allow("patternA") {
+			t.Fatalf("request %d for patternA must be allowed", i+1)
+		}
+	}
+	if rl.Allow("patternA") {
+		t.Fatal("4th request must be denied")
+	}
+	// Per-operation budgets: patternB is untouched by patternA exhaustion.
+	if !rl.Allow("patternB") {
+		t.Fatal("patternB must have its own budget")
 	}
 
-	// Wait for refill
-	time.Sleep(150 * time.Millisecond)
-
-	// Should allow again after refill
-	if !limiter.Allow("test") {
-		t.Error("expected request to be allowed after refill")
+	// Concurrency: total grants must never exceed max (race detector
+	// covers the synchronization; this covers the accounting).
+	rl2 := NewRateLimiter(10, time.Hour)
+	var wg sync.WaitGroup
+	granted := make(chan struct{}, 100)
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if rl2.Allow("shared") {
+				granted <- struct{}{}
+			}
+		}()
+	}
+	wg.Wait()
+	close(granted)
+	if len(granted) > 10 {
+		t.Fatalf("concurrent grants exceeded budget: %d", len(granted))
 	}
 }
 
-func TestRateLimiter_DifferentOperations(t *testing.T) {
-	limiter := NewRateLimiter(2, time.Hour)
+// Rate limit refuses non-KEV purges after the per-pattern budget is spent
+// (behavior preserved from the previous design, now per-pattern).
+func TestRateLimitRefusesAfterBudget(t *testing.T) {
+	cfg := Config{Enabled: true, Patterns: []string{"grant:cve:{component}:*"}}
+	c, err := NewController(logging.NewLogger("cache-test"),
+		redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 200 * time.Millisecond}), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.limiter = NewRateLimiter(1, time.Hour)
+	event := &models.ThreatEvent{
+		ID:         "CVE-2024-1234",
+		Actions:    []string{"cache_purge"},
+		Components: []string{"kubernetes"},
+	}
+	// First: consumes the budget (then fails on Redis — unreachable — but
+	// the error must NOT be the rate limit).
+	_ = c.Invalidate(context.Background(), event)
+	// Second within the window: rate-limited before any Redis contact.
+	err = c.Invalidate(context.Background(), event)
+	if err == nil || !strings.Contains(err.Error(), "rate limit") {
+		t.Fatalf("second purge inside window must be rate-limited, got %v", err)
+	}
 
-	// Different operations should share the same bucket
-	limiter.Allow("op1")
-	limiter.Allow("op2")
-
-	if limiter.Allow("op3") {
-		t.Error("expected request to be denied after exhausting tokens")
+	// KEV bypasses the limiter entirely.
+	kev := event
+	kev.IsKEV = true
+	if err := c.Invalidate(context.Background(), kev); err != nil && strings.Contains(err.Error(), "rate limit") {
+		t.Fatal("KEV must bypass the rate limit")
 	}
 }

@@ -1,3 +1,17 @@
+# zen-meerkat — reference Kubernetes deployment (EXAMPLE, not a product chart).
+#
+# This manifest shows one coherent in-cluster posture; operators own their
+# secrets/namespace. Notes:
+#   - env names are the REAL ones (LISTEN_ADDR / METRICS_LISTEN_ADDR);
+#     the legacy PORT / METRICS_PORT / TLS_ENABLED variables do not exist.
+#   - Cache invalidation is NOT configured here → disabled (no deletes on
+#     the shared Redis). Enable ONLY with an explicit pattern allowlist
+#     you own (see README "Cache invalidation").
+#   - The API/MCP/metrics surfaces are UNAUTHENTICATED: keep the Service
+#     ClusterIP-internal and front it with an authenticating proxy for any
+#     broader exposure.
+#   - The image reference below is the future published location; until a
+#     release is authorized, build locally (see Dockerfile / compose.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,7 +33,7 @@ spec:
     spec:
       containers:
       - name: zen-meerkat
-        image: kubezen/zen-meerkat:latest
+        image: ghcr.io/zenmesh/zen-meerkat:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8080
@@ -27,19 +41,19 @@ spec:
         - containerPort: 9090
           name: metrics
         env:
-        - name: PORT
-          value: "8080"
-        - name: METRICS_PORT
-          value: "9090"
+        - name: LISTEN_ADDR
+          value: ":8080"
+        - name: METRICS_LISTEN_ADDR
+          value: ":9090"
         - name: REDIS_URL
           valueFrom:
             secretKeyRef:
-              name: zen-shared
+              name: zen-meerkat-secrets
               key: REDIS_URL
         - name: CRDB_DSN
           valueFrom:
             secretKeyRef:
-              name: zen-shared
+              name: zen-meerkat-secrets
               key: CRDB_DSN
         - name: POLL_INTERVAL_HOURS
           value: "1"
@@ -91,14 +105,13 @@ metadata:
   labels:
     app: zen-meerkat
 spec:
+  type: ClusterIP
   selector:
     app: zen-meerkat
   ports:
-  - port: 8080
+  - name: http
+    port: 8080
     targetPort: 8080
-    name: http
-  - port: 9090
+  - name: metrics
+    port: 9090
     targetPort: 9090
-    name: metrics
-  type: ClusterIP
-
