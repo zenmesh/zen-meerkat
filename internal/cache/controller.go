@@ -69,7 +69,11 @@ func (c Config) Validate() error {
 	}
 	for _, p := range c.Patterns {
 		prefix := p
-		if i := strings.IndexAny(p, "*?["); i >= 0 {
+		// The literal prefix ends at the first wildcard introducer OR the
+		// placeholder brace: "{component}:*" must NOT pass (the placeholder
+		// text is name-like but grants nothing literal — it would expand
+		// to cross-application namespaces like "nginx:*", "redis:*").
+		if i := strings.IndexAny(p, "*?[{"); i >= 0 {
 			prefix = p[:i]
 		}
 		// A literal prefix must contain at least one name character —
@@ -136,17 +140,13 @@ func (c *Controller) Invalidate(ctx context.Context, event *models.ThreatEvent) 
 	}
 
 	// KEV events bypass rate limiting; everything else shares the honest
-	// per-pattern budget.
-	if !event.IsKEV {
-		for _, ns := range namespaces {
-			if !c.limiter.Allow(ns) {
-				c.logger.Warn(ctx, "Rate limit exceeded for pattern, skipping invalidation",
-					logging.Op("cache_invalidate"),
-					logging.String("event", event.ID),
-					logging.String("pattern", ns))
-				return fmt.Errorf("rate limit exceeded")
-			}
-		}
+	// per-pattern budget — acquired atomically (all-or-nothing).
+	if !event.IsKEV && !c.limiter.AllowAll(namespaces) {
+		c.logger.Warn(ctx, "Rate limit exceeded for pattern, skipping invalidation",
+			logging.Op("cache_invalidate"),
+			logging.String("event", event.ID),
+			logging.String("patterns", fmt.Sprintf("%v", namespaces)))
+		return fmt.Errorf("rate limit exceeded")
 	}
 
 	c.logger.Info(ctx, "Invalidating cache under configured grant",
@@ -234,21 +234,30 @@ func (c *Controller) invalidateNamespace(ctx context.Context, pattern string, ev
 	// SCAN, never KEYS (incremental, non-blocking).
 	iter := c.redisClient.Scan(ctx, 0, pattern, 1000).Iterator()
 	keysDeleted := 0
+	var delErr error
 	for iter.Next(ctx) {
 		if keysDeleted >= budget {
 			return keysDeleted, nil
 		}
 		key := iter.Val()
 		if err := c.redisClient.Del(ctx, key).Err(); err != nil {
+			// A failing DEL (READONLY replica, ACL without delete rights)
+			// must NOT count as success — same false-success law as SCAN.
 			c.logger.Error(ctx, "Failed to delete key", err,
 				logging.Op("cache_invalidate_namespace"),
 				logging.String("key", key))
+			if delErr == nil {
+				delErr = err
+			}
 			continue
 		}
 		keysDeleted++
 	}
 	if err := iter.Err(); err != nil {
 		return keysDeleted, fmt.Errorf("scan error: %w", err)
+	}
+	if delErr != nil {
+		return keysDeleted, fmt.Errorf("delete failures in namespace: %w", delErr)
 	}
 
 	c.logger.Info(ctx, "Namespace invalidated",
@@ -283,18 +292,28 @@ func NewRateLimiter(maxTokens int, window time.Duration) *RateLimiter {
 
 // Allow reports whether one unit of the named operation is permitted.
 func (rl *RateLimiter) Allow(operation string) bool {
+	return rl.AllowAll([]string{operation})
+}
+
+// AllowAll atomically acquires one token from EVERY named budget or
+// none at all (a mid-list denial must not silently burn the budgets of
+// patterns that were never purged).
+func (rl *RateLimiter) AllowAll(operations []string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
 	now := rl.now()
-	refill, seen := rl.refillAt[operation]
-	if !seen || now.After(refill) {
-		rl.tokens[operation] = rl.max
-		rl.refillAt[operation] = now.Add(rl.window)
+	for _, op := range operations {
+		if refill, seen := rl.refillAt[op]; !seen || now.After(refill) {
+			rl.tokens[op] = rl.max
+			rl.refillAt[op] = now.Add(rl.window)
+		}
+		if rl.tokens[op] <= 0 {
+			return false
+		}
 	}
-	if rl.tokens[operation] > 0 {
-		rl.tokens[operation]--
-		return true
+	for _, op := range operations {
+		rl.tokens[op]--
 	}
-	return false
+	return true
 }

@@ -64,6 +64,13 @@ func TestConfigValidateLaw(t *testing.T) {
 		{"literal prefix accepted", Config{Enabled: true, Patterns: []string{"myapp:cve:*"}}, false},
 		{"component placeholder accepted", Config{Enabled: true, Patterns: []string{"myapp:cve:{component}:*"}}, false},
 		{"one bad pattern fails the whole grant", Config{Enabled: true, Patterns: []string{"ok:*", "**"}}, true},
+		// REVIEW REGRESSION (P2): the placeholder is name-like text — a
+		// placeholder-INITIAL pattern has no literal prefix and would
+		// expand to cross-application namespaces (nginx:*, redis:*).
+		{"placeholder-initial refused", Config{Enabled: true, Patterns: []string{"{component}:*"}}, true},
+		{"placeholder-plus-suffix refused", Config{Enabled: true, Patterns: []string{"{component}*"}}, true},
+		{"placeholder-only refused", Config{Enabled: true, Patterns: []string{"{component}"}}, true},
+		{"placeholder-after-literal-prefix accepted", Config{Enabled: true, Patterns: []string{"myapp:cve:{component}:*"}}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -185,5 +192,25 @@ func TestRateLimitRefusesAfterBudget(t *testing.T) {
 	kev.IsKEV = true
 	if err := c.Invalidate(context.Background(), kev); err != nil && strings.Contains(err.Error(), "rate limit") {
 		t.Fatal("KEV must bypass the rate limit")
+	}
+}
+
+// REVIEW REGRESSION (P3-6): a mid-list denial must not burn the budgets
+// of patterns that were never purged (all-or-nothing acquisition).
+func TestRateLimiterAllOrNothing(t *testing.T) {
+	rl := NewRateLimiter(1, time.Hour)
+	// Exhaust patternB first: the multi-pattern grant must then deny
+	// WITHOUT consuming patternA's token.
+	if !rl.Allow("patternB") {
+		t.Fatal("setup: patternB must be exhaustible")
+	}
+	if rl.AllowAll([]string{"patternA", "patternB"}) {
+		t.Fatal("denied grant must acquire nothing")
+	}
+	if !rl.Allow("patternA") {
+		t.Fatal("patternA budget must be intact after a denied all-or-nothing grant")
+	}
+	if rl.Allow("patternB") {
+		t.Fatal("patternB must still be exhausted")
 	}
 }

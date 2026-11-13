@@ -3,15 +3,23 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/observability"
+)
+
+// Search input bounds (unauthenticated endpoint: refuse abuse at the edge).
+const (
+	maxSearchTermBytes = 256
+	maxSearchOffset    = 1_000_000
 )
 
 // SearchThreatEvents searches threat events with filters
@@ -42,15 +50,29 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 	offsetStr := r.URL.Query().Get("offset")
 	offset := 0
 	if offsetStr != "" {
-		if o, err := strconv.Atoi(offsetStr); err == nil && o >= 0 {
+		if o, err := strconv.Atoi(offsetStr); err == nil && o >= 0 && o <= maxSearchOffset {
 			offset = o
+		} else if o > maxSearchOffset {
+			// Unbounded offsets drive COUNT+OFFSET row-skipping cost —
+			// bounded honestly at the API edge.
+			http.Error(w, fmt.Sprintf("offset must be <= %d", maxSearchOffset), http.StatusBadRequest)
+			return
 		}
 	}
 
 	// Free-text term filter (the registry's declared `q` semantic): a
 	// case-insensitive substring over ID/title/description/source — inert
-	// DATA matching, never command interpretation.
+	// DATA matching, never command interpretation. Input hygiene: invalid
+	// UTF-8 / NUL bytes would 500 at the database; refuse them as 400.
 	term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	if len(term) > maxSearchTermBytes {
+		http.Error(w, fmt.Sprintf("q must be <= %d bytes", maxSearchTermBytes), http.StatusBadRequest)
+		return
+	}
+	if !utf8.ValidString(term) || strings.ContainsRune(term, '\x00') {
+		http.Error(w, "q must be valid UTF-8 without NUL bytes", http.StatusBadRequest)
+		return
+	}
 
 	// Exact CVE id lookups stay on GetByID (a store FAILURE must not be
 	// shadowed into an empty 200: wrapped ErrNoRows, or the fixture

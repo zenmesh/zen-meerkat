@@ -14,19 +14,19 @@ on:
       - "v*.*.*"
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write
+  contents: read
 
 jobs:
   verify:
     name: gate — tests + qualifier at the tagged commit
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@3041bf56c941b39c61721a86cd11f3bb1338122a # v5.2.0
         with:
           go-version: "1.27"
           check-latest: true
@@ -52,20 +52,23 @@ jobs:
     name: image + SBOM + GitHub release
     runs-on: ubuntu-latest
     needs: verify
+    permissions:
+      contents: write
+      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
       - name: Resolve version (plain or v-prefixed tag)
         id: ver
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: docker/setup-buildx-action@f7ce87c1d6bead3e36075b2ce75da1f6cc28aaca # v3.9.0
+      - uses: docker/build-push-action@ca877d9245402d1537745e0e356eab47c3520991 # v6.13.0
         id: image
         with:
           context: .
@@ -78,20 +81,25 @@ jobs:
           build-args: |
             VCS_REVISION=${{ github.sha }}
       - name: Anonymous verification steps (release body)
+        # INJECTION LAW: every value reaching the shell arrives via env
+        # (never interpolated into the script text) and every expansion in
+        # printf arguments is quoted — a hostile tag name cannot execute.
+        env:
+          MEERKAT_VERSION: ${{ steps.ver.outputs.version }}
+          MEERKAT_IMAGE: ghcr.io/${{ github.repository }}
+          MEERKAT_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
-          cat > verify-steps.md <<EOF
-          ## Verify (anonymous, no clone needed)
-
-          \`\`\`bash
-          docker run --rm ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }} version
-          # -> prints the tagged commit (generation == release provenance)
-          docker run --rm ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }} qualify --in-process
-          # -> exit 0, "pass": true, 30 checks (zero dependencies, no network)
-          \`\`\`
-
-          Image digest: \`${{ steps.image.outputs.digest }}\`
-          EOF
-      - uses: softprops/action-gh-release@v2
+          {
+            printf '%s\n' '## Verify (anonymous, no clone needed)' ''
+            printf '%s\n' '```bash'
+            printf 'docker run --rm "%s:%s" version\n' "$MEERKAT_IMAGE" "$MEERKAT_VERSION"
+            printf '%s\n' '# -> prints the tagged commit (generation == release provenance)'
+            printf 'docker run --rm "%s:%s" qualify --in-process\n' "$MEERKAT_IMAGE" "$MEERKAT_VERSION"
+            printf '%s\n' '# -> exit 0, "pass": true, 30 checks (zero dependencies, no network)'
+            printf '%s\n' '```' ''
+            printf 'Image digest: `%s`\n' "$MEERKAT_DIGEST"
+          } > verify-steps.md
+      - uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
           name: zen-meerkat ${{ steps.ver.outputs.version }}
           body_path: verify-steps.md

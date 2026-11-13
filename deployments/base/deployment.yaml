@@ -31,6 +31,9 @@ spec:
         app: zen-meerkat
         component: threat-intelligence
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: zen-meerkat
         image: ghcr.io/zenmesh/zen-meerkat:latest

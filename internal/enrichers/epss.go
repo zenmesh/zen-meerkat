@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -81,8 +82,18 @@ func (f *EPSSFloat) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return fmt.Errorf("epss score %q: %w", s, err)
 	}
+	if !finiteInUnitInterval(v) {
+		return fmt.Errorf("epss score %q out of [0,1] or non-finite", s)
+	}
 	*f = EPSSFloat(v)
 	return nil
+}
+
+// finiteInUnitInterval rejects NaN/Inf and out-of-range scores: a NaN
+// would poison the API JSON encoding (encoding/json cannot emit NaN) and
+// a negative/large value is not an exploit probability.
+func finiteInUnitInterval(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 && v <= 1
 }
 
 // EPSSResponse represents the EPSS API response
@@ -236,9 +247,14 @@ func (e *EPSSEnricher) fetchEPSSDataAPI(ctx context.Context) error {
 	}
 
 	const pageSize = 100
+	// Hard iteration cap: termination must never depend on feed honesty
+	// (a hostile page stream of duplicates with a huge declared total
+	// would otherwise spin ~maxRecords/pageSize×∞ requests and freeze the
+	// cache under fetchInFlight).
+	maxPages := (maxRecords + pageSize - 1) / pageSize
 	fresh := make(map[string]float64)
 	declaredTotal := 0
-	for offset := 0; len(fresh) < maxRecords; offset += pageSize {
+	for offset, page := 0, 0; len(fresh) < maxRecords && page < maxPages; offset, page = offset+pageSize, page+1 {
 		pageURL := fmt.Sprintf("%s?format=json&limit=%d&offset=%d", EPSSAPIURL, pageSize, offset)
 		req, err := http.NewRequestWithContext(ctx, "GET", pageURL, nil)
 		if err != nil {
@@ -345,7 +361,7 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 		epssStr := record[1]
 
 		epss, err := strconv.ParseFloat(epssStr, 64)
-		if err != nil {
+		if err != nil || !finiteInUnitInterval(epss) {
 			e.logger.Debug(ctx, "Failed to parse EPSS score",
 				logging.Op("epss_fetch_csv"),
 				logging.String("cve", cveID),
