@@ -9,6 +9,7 @@ package qualify
 import (
 	"context"
 
+	"github.com/zenmesh/zen-meerkat/internal/api"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 )
 
@@ -24,6 +25,10 @@ func (FixtureStore) GetByID(ctx context.Context, id string) (*models.ThreatEvent
 
 func (FixtureStore) GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error) {
 	return []*models.ThreatEvent{}, nil
+}
+
+func (FixtureStore) Search(ctx context.Context, f api.SearchFilter) ([]*models.ThreatEvent, int, error) {
+	return []*models.ThreatEvent{}, 0, nil
 }
 
 func (FixtureStore) RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error {

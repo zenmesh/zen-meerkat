@@ -193,10 +193,11 @@ CVE-2024-9999,0.25,0.60,2024-01-01`))
 	httpConfig.Timeout = 5 * time.Second
 	enricher.httpClient = httpclient.NewHardenedHTTPClient(httpConfig)
 
-	// Override API URL for testing
-	originalURL := EPSSAPIURL
-	defer func() { EPSSAPIURL = originalURL }()
-	EPSSAPIURL = server.URL + "/data/v1/epss"
+	// Override the BULK URL for testing (the CSV fallback fetches the
+	// official full-dataset file, not the paginated API).
+	originalURL := EPSSBulkURL
+	defer func() { EPSSBulkURL = originalURL }()
+	EPSSBulkURL = server.URL + "/epss_scores-current.csv"
 
 	ctx := context.Background()
 	err := enricher.fetchEPSSDataCSV(ctx)

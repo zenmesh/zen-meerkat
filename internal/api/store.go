@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -275,4 +276,81 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 		"runs":       runs,
 		"total_runs": len(runs),
 	}, nil
+}
+
+// searchSummary is the summary projection for search results.
+// Search applies filters IN THE QUERY with real SQL pagination and an
+// honest global COUNT. All values are parameterized; the free-text term
+// is escaped for literal substring semantics (no wildcard injection).
+func (s *Store) Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error) {
+	conds := make([]string, 0)
+	args := make([]interface{}, 0)
+	add := func(cond string, arg interface{}) {
+		args = append(args, arg)
+		conds = append(conds, fmt.Sprintf(cond, len(args)))
+	}
+	if f.Severity != "" {
+		add("severity = $%d", f.Severity)
+	}
+	if f.Source != "" {
+		add("source = $%d", f.Source)
+	}
+	if f.IsKEV {
+		conds = append(conds, "is_kev = TRUE")
+	}
+	if f.Term != "" {
+		// Literal substring: escape LIKE wildcards in the term, then match
+		// over id/title/description/source. Escaping is DATA treatment —
+		// the pattern still rides as a bound parameter.
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f.Term)
+		pattern := "%" + esc + "%"
+		args = append(args, pattern)
+		p := fmt.Sprintf("$%d", len(args))
+		conds = append(conds, fmt.Sprintf(
+			`(id ILIKE %s ESCAPE '\' OR title ILIKE %s ESCAPE '\' OR description ILIKE %s ESCAPE '\' OR source ILIKE %s ESCAPE '\')`,
+			p, p, p, p))
+	}
+
+	where := ""
+	if len(conds) > 0 {
+		where = "WHERE " + strings.Join(conds, " AND ")
+	}
+
+	var total int
+	if err := s.db.QueryRow(ctx, "SELECT COUNT(*) FROM threat_events "+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count failed: %w", err)
+	}
+
+	query := `
+		SELECT id, source, type, severity, cvss, epss, is_kev,
+		       title, description, published, updated, ingested_at,
+		       components, actions, risk_score
+		FROM threat_events
+		` + where + `
+		ORDER BY published DESC
+		LIMIT $` + fmt.Sprintf("%d", len(args)+1) + ` OFFSET $` + fmt.Sprintf("%d", len(args)+2)
+	queryArgs := append(args, f.Limit, f.Offset)
+
+	rows, err := s.db.Query(ctx, query, queryArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query failed: %w", err)
+	}
+	defer rows.Close()
+
+	events := make([]*models.ThreatEvent, 0, f.Limit)
+	for rows.Next() {
+		event := &models.ThreatEvent{}
+		if err := rows.Scan(
+			&event.ID, &event.Source, &event.Type, &event.Severity,
+			&event.CVSS, &event.EPSS, &event.IsKEV,
+			&event.Title, &event.Description,
+			&event.Published, &event.Updated, &event.IngestedAt,
+			&event.Components, &event.Actions, &event.RiskScore,
+		); err != nil {
+			s.logger.Error(ctx, "Failed to scan row", err, logging.Op("search"))
+			continue
+		}
+		events = append(events, event)
+	}
+	return events, total, rows.Err()
 }

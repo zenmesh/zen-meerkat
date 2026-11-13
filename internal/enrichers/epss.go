@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,8 +17,22 @@ import (
 )
 
 var (
+	// EPSSAPIURL is the paginated FIRST.org API (top-scored pages are
+	// fetched up to MaxRecords; the API's total is ~400k historical CVEs —
+	// fetching "everything" is neither bounded nor useful for
+	// prioritization, so the fetch is EXPLICITLY a top-N posture).
 	EPSSAPIURL = "https://api.first.org/data/v1/epss"
+	// EPSSBulkURL is the official full-dataset scores file used as the
+	// CSV fallback (unreachable networks fall back honestly, never fake).
+	EPSSBulkURL = "https://epss.cyentia.com/epss_scores-current.csv"
 )
+
+// DefaultEPSSMaxRecords bounds the paginated JSON fetch (50 pages of 100
+// at the default; the high-score tail is what changes prioritization).
+const DefaultEPSSMaxRecords = 5000
+
+// hardEPSSRecordCap is the absolute bound regardless of configuration.
+const hardEPSSRecordCap = 100000
 
 // maxEPSSResponseBytes bounds the dataset fetch (the real EPSS dataset is
 // single-digit MB; anything beyond this is hostile or broken — bounded, not
@@ -37,14 +52,37 @@ type EPSSEnricher struct {
 	lastFetch     time.Time
 	fetchInFlight bool
 	cacheTTL      time.Duration
+
+	// MaxRecords bounds the paginated API fetch; 0 selects
+	// DefaultEPSSMaxRecords (hard cap: hardEPSSRecordCap).
+	MaxRecords int
 }
 
-// EPSSRecord represents a single EPSS record
+// EPSSRecord represents a single EPSS record.
 type EPSSRecord struct {
-	CVE        string  `json:"cve"`
-	EPSS       float64 `json:"epss"`
-	Percentile float64 `json:"percentile"`
-	Date       string  `json:"date"`
+	CVE        string    `json:"cve"`
+	EPSS       EPSSFloat `json:"epss"`
+	Percentile EPSSFloat `json:"percentile"`
+	Date       string    `json:"date"`
+}
+
+// EPSSFloat accepts the score as a JSON number OR string — the live
+// FIRST.org API returns strings ("0.1234"); refusing them silently
+// zeroed the whole dataset (found in live-feed testing 2026-11-13).
+type EPSSFloat float64
+
+func (f *EPSSFloat) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `" `)
+	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return fmt.Errorf("epss score %q: %w", s, err)
+	}
+	*f = EPSSFloat(v)
+	return nil
 }
 
 // EPSSResponse represents the EPSS API response
@@ -132,12 +170,37 @@ func (e *EPSSEnricher) EnrichSingle(ctx context.Context, cveID string) (float64,
 	return score, exists
 }
 
-// fetchEPSSData fetches the full EPSS dataset
+// fetchEPSSData fetches EPSS scores: the official bulk scores file FIRST
+// (full current dataset, one download) with the paginated API as the
+// fallback for networks where the bulk host is unreachable. The source
+// that succeeded is logged with its coverage — enrichment facts stay
+// observations with explicit provenance, never a completeness claim.
 func (e *EPSSEnricher) fetchEPSSData(ctx context.Context) error {
-	e.logger.Info(ctx, "Fetching EPSS data from FIRST.org...", logging.Op("epss_fetch"))
+	e.logger.Info(ctx, "Fetching EPSS data (bulk scores file, API fallback)...", logging.Op("epss_fetch"))
+	if err := e.fetchEPSSDataCSV(ctx); err == nil {
+		e.mu.RLock()
+		n := len(e.cache)
+		e.mu.RUnlock()
+		e.logger.Info(ctx, "EPSS bulk dataset fetched",
+			logging.Op("epss_fetch"),
+			logging.Int("records", n),
+			logging.String("source", EPSSBulkURL))
+		return nil
+	} else {
+		e.logger.Warn(ctx, "Bulk EPSS fetch failed, falling back to paginated API",
+			logging.Op("epss_fetch"))
+	}
+	return e.fetchEPSSDataAPI(ctx)
+}
+
+// fetchEPSSDataAPI fetches EPSS scores over the paginated API. NOTE (live
+// finding 2026-11-13): the API returns rows in CVE-id order, NOT score
+// order — a bounded fetch is an arbitrary slice, so this path is a
+// FALLBACK and its partial coverage is logged, never presented as the
+// full dataset.
+func (e *EPSSEnricher) fetchEPSSDataAPI(ctx context.Context) error {
 	start := time.Now()
 
-	// Try JSON format first (more efficient)
 	url := fmt.Sprintf("%s?format=json", EPSSAPIURL)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -158,19 +221,56 @@ func (e *EPSSEnricher) fetchEPSSData(ctx context.Context) error {
 		return e.fetchEPSSDataCSV(ctx)
 	}
 
-	// Bounded decode: the source is public and trusted-ish, but the cache
-	// swap is atomic — a truncated/hostile body fails the whole refresh
-	// instead of landing half a dataset.
-	var epssResp EPSSResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxEPSSResponseBytes)).Decode(&epssResp); err != nil {
-		e.logger.Warn(ctx, "Failed to decode JSON, trying CSV format", logging.Op("epss_fetch"), logging.String("error", err.Error()))
-		return e.fetchEPSSDataCSV(ctx)
+	// Paginate up to the record bound (an arbitrary id-ordered slice —
+	// see the function doc). Build locally, swap atomically under the
+	// write lock — a truncated/hostile page fails the refresh instead of
+	// landing half a dataset.
+	e.mu.RLock()
+	maxRecords := e.MaxRecords
+	e.mu.RUnlock()
+	if maxRecords <= 0 {
+		maxRecords = DefaultEPSSMaxRecords
+	}
+	if maxRecords > hardEPSSRecordCap {
+		maxRecords = hardEPSSRecordCap
 	}
 
-	// Build locally, swap atomically under the write lock.
-	fresh := make(map[string]float64, len(epssResp.Data))
-	for _, record := range epssResp.Data {
-		fresh[record.CVE] = record.EPSS
+	const pageSize = 100
+	fresh := make(map[string]float64)
+	declaredTotal := 0
+	for offset := 0; len(fresh) < maxRecords; offset += pageSize {
+		pageURL := fmt.Sprintf("%s?format=json&limit=%d&offset=%d", EPSSAPIURL, pageSize, offset)
+		req, err := http.NewRequestWithContext(ctx, "GET", pageURL, nil)
+		if err != nil {
+			return fmt.Errorf("failed to create request: %w", err)
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", "zen-meerkat/1.0")
+
+		resp, err := e.httpClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("failed to fetch EPSS data (offset %d): %w", offset, err)
+		}
+		var epssResp EPSSResponse
+		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxEPSSResponseBytes)).Decode(&epssResp)
+		statusCode := resp.StatusCode
+		resp.Body.Close()
+		if decodeErr != nil {
+			e.logger.Warn(ctx, "Failed to decode JSON, trying bulk CSV", logging.Op("epss_fetch"), logging.String("error", decodeErr.Error()))
+			return e.fetchEPSSDataCSV(ctx)
+		}
+		if statusCode != http.StatusOK {
+			e.logger.Warn(ctx, "EPSS API non-OK page, trying bulk CSV", logging.Op("epss_fetch"), logging.Int("status", statusCode))
+			return e.fetchEPSSDataCSV(ctx)
+		}
+		declaredTotal = epssResp.Total
+		for _, record := range epssResp.Data {
+			fresh[record.CVE] = float64(record.EPSS)
+		}
+		// Short page = end of the dataset.
+		if len(epssResp.Data) < pageSize || offset+pageSize >= declaredTotal {
+			break
+		}
 	}
 
 	e.mu.Lock()
@@ -180,9 +280,11 @@ func (e *EPSSEnricher) fetchEPSSData(ctx context.Context) error {
 
 	duration := time.Since(start)
 
-	e.logger.Info(ctx, "EPSS data fetched successfully",
+	e.logger.Info(ctx, "EPSS data fetched successfully (PARTIAL: API fallback, id-ordered slice)",
 		logging.Op("epss_fetch"),
-		logging.Int("records", len(epssResp.Data)),
+		logging.Int("records", len(fresh)),
+		logging.Int("source_total", declaredTotal),
+		logging.String("source", EPSSAPIURL),
 		logging.Duration("duration", duration))
 
 	return nil
@@ -192,7 +294,7 @@ func (e *EPSSEnricher) fetchEPSSData(ctx context.Context) error {
 func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 	e.logger.Info(ctx, "Fetching EPSS data in CSV format...", logging.Op("epss_fetch_csv"))
 
-	req, err := http.NewRequestWithContext(ctx, "GET", EPSSAPIURL, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", EPSSBulkURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}

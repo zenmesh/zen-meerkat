@@ -1,0 +1,14 @@
+# zen-meerkat — LIVE FEED overlay (opt-in real ingestion).
+#
+#   docker compose -f compose.yaml -f compose.live.yaml up -d --build
+#
+# Enables the collection loop with REAL outbound calls to NVD, CISA KEV,
+# GitHub Security Advisories and FIRST.org EPSS. Nothing is faked: feed
+# failures surface per-feed on /api/v1/collectors/status. Without feed
+# credentials NVD is rate-limited (10 req/30s) — one request per cycle is
+# within the anonymous budget; add NVD_API_KEY/GITHUB_TOKEN for higher
+# limits. Keep the loopback host binding from compose.yaml.
+services:
+  meerkat:
+    environment:
+      COLLECTORS_ENABLED: "true"

@@ -19,8 +19,24 @@ type ThreatEventStore interface {
 	GetRecent(ctx context.Context, limit int) ([]*models.ThreatEvent, error)
 	GetByID(ctx context.Context, id string) (*models.ThreatEvent, error)
 	GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error)
+	// Search applies filters in the QUERY (not after a bounded fetch):
+	// filtering a window after fetching silently misses matches outside
+	// it — a false-negative class for a search. total is the honest
+	// global match count.
+	Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error)
 	RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error
 	GetCollectorStatus(ctx context.Context) (map[string]interface{}, error)
+}
+
+// SearchFilter carries validated search parameters (free-text term is a
+// data pattern, never SQL syntax — the store escapes wildcards).
+type SearchFilter struct {
+	Severity string
+	Source   string
+	IsKEV    bool
+	Term     string
+	Limit    int
+	Offset   int
 }
 
 // Handler handles HTTP requests for threat events

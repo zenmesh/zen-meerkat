@@ -48,6 +48,13 @@ func (m *mockStore) GetBySeverity(ctx context.Context, severity string, limit in
 	return events[:limit], nil
 }
 
+func (m *mockStore) Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error) {
+	if m.err != nil {
+		return nil, 0, m.err
+	}
+	return m.recentEvents, len(m.recentEvents), nil
+}
+
 func (m *mockStore) RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error {
 	if m.err != nil {
 		return m.err

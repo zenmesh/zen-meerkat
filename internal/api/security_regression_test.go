@@ -6,6 +6,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/enrichment"
 	"github.com/zenmesh/zen-meerkat/internal/kev"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
 )
 
@@ -119,4 +121,49 @@ func TestEnrichCVEsRejectsOversizeBody(t *testing.T) {
 	if rec.Code >= 500 || rec.Code == http.StatusOK {
 		t.Fatalf("oversize body must be a 4xx client error, got %d", rec.Code)
 	}
+}
+
+// SEARCH CORRECTNESS LAW (found in live testing 2026-11-13): filters must
+// apply IN THE QUERY — post-fetch filtering over a bounded window silently
+// missed matches beyond it (is_kev=true returned empty while KEV events
+// existed). The store Search contract carries the filter and an honest
+// global total; the handler must not pre-truncate.
+func TestSearchHandlerUsesStoreFilterNotPostFetchFiltering(t *testing.T) {
+	// A store whose Search reports 3 total matches; the handler must
+	// surface that total verbatim (COUNT-in-SQL semantics).
+	store := &searchCapturingStore{events: []*models.ThreatEvent{{ID: "CVE-1"}, {ID: "CVE-2"}}, total: 3}
+	h := NewHandler(logging.NewLogger("api-test"), store)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/threat-events/search?is_kev=true&limit=2", nil)
+	rec := httptest.NewRecorder()
+	h.SearchThreatEvents(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("search failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if !store.captured {
+		t.Fatal("handler must delegate filtering to the store Search")
+	}
+	if !store.capturedFilter.IsKEV || store.capturedFilter.Limit != 2 {
+		t.Fatalf("filter not passed through: %+v", store.capturedFilter)
+	}
+	if !strings.Contains(rec.Body.String(), `"total":3`) {
+		t.Fatalf("honest global total required, got %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"offset":0`) {
+		t.Fatalf("pagination metadata required, got %s", rec.Body.String())
+	}
+}
+
+type searchCapturingStore struct {
+	mockStore
+	events         []*models.ThreatEvent
+	total          int
+	captured       bool
+	capturedFilter SearchFilter
+}
+
+func (s *searchCapturingStore) Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error) {
+	s.captured = true
+	s.capturedFilter = f
+	return s.events, s.total, nil
 }

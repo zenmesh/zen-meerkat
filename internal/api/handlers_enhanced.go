@@ -52,15 +52,12 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 	// DATA matching, never command interpretation.
 	term := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 
-	// Build query based on filters
+	// Exact CVE id lookups stay on GetByID (a store FAILURE must not be
+	// shadowed into an empty 200: wrapped ErrNoRows, or the fixture
+	// store's nil,nil, is an honest empty result; anything else is a 500).
 	var events []*models.ThreatEvent
-	var err error
-
+	var total int
 	if cve != "" {
-		// Search by CVE ID. A store FAILURE must not be shadowed into an
-		// empty 200 (differential failure class): not-found (wrapped
-		// ErrNoRows, or the fixture store's nil,nil) is an honest empty
-		// result; anything else is a 500.
 		event, err := h.store.GetByID(ctx, cve)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			h.logger.Error(ctx, "Failed to fetch threat event", err, logging.Op("search_threat_events"))
@@ -70,58 +67,35 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		if event != nil {
 			events = []*models.ThreatEvent{event}
-		}
-	} else if severity != "" {
-		events, err = h.store.GetBySeverity(ctx, severity, limit+offset)
-		if err == nil && offset > 0 && len(events) > offset {
-			events = events[offset:]
+			total = 1
 		}
 	} else {
-		events, err = h.store.GetRecent(ctx, limit+offset)
-		if err == nil && offset > 0 && len(events) > offset {
-			events = events[offset:]
+		// Filters apply IN THE QUERY (SQL), not after a bounded fetch —
+		// post-fetch filtering silently missed matches outside the window
+		// (found in live testing: is_kev=true returned empty while KEV
+		// events existed beyond the first page). total is the honest
+		// global count from COUNT(*).
+		filter := SearchFilter{
+			Severity: severity,
+			Source:   source,
+			IsKEV:    isKEV,
+			Term:     term,
+			Limit:    limit,
+			Offset:   offset,
 		}
-	}
-
-	if err != nil {
-		h.logger.Error(ctx, "Failed to search threat events", err, logging.Op("search_threat_events"))
-		observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/threat-events/search", "500").Inc()
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	// Apply filters
-	filtered := make([]*models.ThreatEvent, 0)
-	for _, event := range events {
-		if source != "" && event.Source != source {
-			continue
+		var err error
+		events, total, err = h.store.Search(ctx, filter)
+		if err != nil {
+			h.logger.Error(ctx, "Failed to search threat events", err, logging.Op("search_threat_events"))
+			observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/threat-events/search", "500").Inc()
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
 		}
-		if isKEV && !event.IsKEV {
-			continue
-		}
-		if term != "" {
-			hay := strings.ToLower(event.ID + "\x00" + event.Title + "\x00" + event.Description + "\x00" + event.Source)
-			if !strings.Contains(hay, term) {
-				continue
-			}
-		}
-		filtered = append(filtered, event)
-	}
-
-	// Match count BEFORE truncation: `total` is the honest count of
-	// matching events within the fetched window (the store fetch itself is
-	// bounded at limit+offset, so this is a windowed total, not a global
-	// one — documented, not faked as more).
-	matches := len(filtered)
-
-	// Limit results
-	if len(filtered) > limit {
-		filtered = filtered[:limit]
 	}
 
 	// Convert to summaries
-	summaries := make([]*models.ThreatEventSummary, len(filtered))
-	for i, event := range filtered {
+	summaries := make([]*models.ThreatEventSummary, len(events))
+	for i, event := range events {
 		summaries[i] = &models.ThreatEventSummary{
 			ID:        event.ID,
 			Title:     event.Title,
@@ -143,7 +117,7 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 		"count":  len(summaries),
 		"limit":  limit,
 		"offset": offset,
-		"total":  matches, // matched within the fetched window (bounded store fetch)
+		"total":  total, // honest global match count (COUNT in SQL)
 	})
 }
 
