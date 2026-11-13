@@ -28,7 +28,16 @@ business days and a coordinated fix timeline before any public disclosure.
 - **Request bounds**: enrich ≤ 1000 CVEs and a 1 MiB body; MCP bodies ≤ 1 MiB;
   feed responses ≤ 64 MiB; event ids pass an argument grammar that refuses
   shell/URL/SQL shapes.
-- **SQL access is fully parameterized** ($n placeholders only).
+- **SQL access is fully parameterized** ($n placeholders only; LIKE
+  wildcards in search terms are escaped — a term is DATA, not syntax).
+- **Redis is read/write-scoped**: cache invalidation is disabled by
+  default and, when enabled, deletes only keys under an explicitly
+  configured pattern allowlist (bounded per cycle, rate-limited per
+  pattern). Enabling a grant against a Redis shared with other
+  applications is an operator decision — the allowlist must name
+  namespaces you own.
+- **The compose demo binds published ports to 127.0.0.1 only**; the
+  Kubernetes reference keeps the Service ClusterIP-internal.
 
 ## Scope notes
 

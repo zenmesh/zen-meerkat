@@ -1,0 +1,100 @@
+name: Release
+
+# Prepared release automation — runs ONLY on a version tag. No tag has been
+# created: publication requires the owner's license/visibility decision
+# first (see dispatch/meerkat/OSS-READINESS-GATE.md). When a tag lands on an
+# authorized public repo, this produces: GHCR image (digest-pinned), SPDX
+# SBOM, provenance attestation, and a GitHub release with anonymous
+# verification steps.
+
+on:
+  push:
+    tags:
+      - "*.*.*"
+      - "v*.*.*"
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  verify:
+    name: gate — tests + qualifier at the tagged commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          check-latest: true
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Qualifier battery must pass at the tagged commit
+        run: go run ./cmd qualify --in-process | tee receipt.json
+      - name: Receipt is candidate-bound (generation == tag commit)
+        run: |
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          r = json.load(open("receipt.json"))
+          head = subprocess.check_output(["git", "rev-parse", "HEAD"]).decode().strip()
+          if not r["pass"]:
+              sys.exit("battery failed")
+          if r["generation"] != head:
+              sys.exit(f"generation {r['generation'][:12]} != tagged commit {head[:12]}")
+          print(f"candidate bound: {head[:12]}")
+          EOF
+
+  publish:
+    name: image + SBOM + GitHub release
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Resolve version (plain or v-prefixed tag)
+        id: ver
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        id: image
+        with:
+          context: .
+          push: true
+          provenance: true
+          sbom: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }}
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          build-args: |
+            VCS_REVISION=${{ github.sha }}
+      - name: Anonymous verification steps (release body)
+        run: |
+          cat > verify-steps.md <<EOF
+          ## Verify (anonymous, no clone needed)
+
+          \`\`\`bash
+          docker run --rm ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }} version
+          # -> prints the tagged commit (generation == release provenance)
+          docker run --rm ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }} qualify --in-process
+          # -> exit 0, "pass": true, 30 checks (zero dependencies, no network)
+          \`\`\`
+
+          Image digest: \`${{ steps.image.outputs.digest }}\`
+          EOF
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: zen-meerkat ${{ steps.ver.outputs.version }}
+          body_path: verify-steps.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+EOF

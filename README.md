@@ -24,7 +24,7 @@ remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 | CVE collection | NVD 2.0 API — recent CVEs with CVSS v3.1 scores (retry + rate-limit handling; API key optional) |
 | Known exploitation | CISA KEV catalog — actively-exploited flags, required action metadata |
 | Ecosystem advisories | GitHub Security Advisories (token optional, higher rate limits) |
-| EPSS enrichment | FIRST.org EPSS dataset (JSON with CSV fallback), refreshed daily, cached in-process |
+| EPSS enrichment | FIRST.org EPSS scores (official bulk dataset; paginated API fallback with partial coverage labeled), refreshed daily, cached in-process. Scores are observations — `epss: 0` means *no EPSS observation*, not a measured zero |
 | Normalization | Deduplication by source checksum, severity/categorization normalization |
 | Risk scoring | Composite score: CVSS base × KEV override × EPSS weighting (deterministic, explainable) |
 | Storage | CockroachDB/PostgreSQL (`pgx`), idempotent migrations embedded in the binary |
@@ -32,13 +32,14 @@ remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 | Surfaces | HTTP API, MCP (JSON-RPC 2.0, read-only tools), CLI (`serve`, `qualify`, `events`, `event`, `version`) |
 | Observability | Prometheus metrics (`:9090/metrics`), structured zap logging, health endpoint |
 
-**Feed currentness posture:** every collector failure is recorded honestly
-(per-run status in `collector_runs`); the `internal/currentness` law
-(CURRENT / STALE / UNAVAILABLE / AUTH_BLOCKED / RATE_LIMITED / UNKNOWN) is
-implemented and unit-tested as the feed-state vocabulary. **Note:** the
-per-feed currentness states are not yet exposed on the API surface — wiring
-them into `/health` and collector status is on the roadmap; today a feed
-failure surfaces as run status and metrics, not as a per-feed state field.
+**Feed currentness posture:** every collector records its OWN run row
+(status, counts, duration, error) — a failing feed is visible per-feed on
+`GET /api/v1/collectors/status`, and a cycle with any failed feed reports
+`partial` naming the feeds. The `internal/currentness` law (CURRENT / STALE
+/ UNAVAILABLE / AUTH_BLOCKED / RATE_LIMITED / UNKNOWN) is implemented and
+unit-tested as the state vocabulary; resolving per-feed rows into these
+states on the API is on the roadmap — today a feed failure surfaces as run
+status and metrics, not as a per-feed state field.
 
 ## Quickstart
 
@@ -122,6 +123,30 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 > The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** —
 > older documentation listed them; the actual knobs are the listen addresses
 > above, and TLS is expected to terminate at a fronting proxy.
+
+### Cache invalidation (opt-in, least privilege)
+
+By default this service **never deletes** anything on the configured Redis.
+Enabling invalidation requires an explicit pattern allowlist you own:
+
+| Variable | Default | Description |
+|---|---|---|
+| `CACHE_INVALIDATION_ENABLED` | `false` | Master gate; `false` = zero deletes |
+| `CACHE_INVALIDATION_PATTERNS` | — | Comma-separated glob allowlist (required when enabled). `{component}` substitutes the event's components. Each pattern must have a literal non-wildcard prefix — bare `*` grants are refused at startup |
+
+Behavior: ≤ 3 purges/hour/pattern (KEV events bypass), ≤ 1000 deletes per
+cycle (bounded), failures propagate (a failed purge marks the collection run
+`partial`).
+
+The Zen-internal profile (deleting the zen-brain `ai:*` namespaces on
+critical events) is reproducible with exactly:
+
+```bash
+CACHE_INVALIDATION_ENABLED=true
+CACHE_INVALIDATION_PATTERNS=ai:retrieval:cve:{component}:*,ai:retrieval:security:*,ai:answers:remediation:*
+```
+
+Only set this on a Redis where those namespaces are yours to delete.
 
 ## API
 
@@ -208,10 +233,12 @@ live-cluster evidence and is never presented as such.
   they are observations to inform triage, not policy decisions.
 - **Redis is required** for `serve` (KEV cache + invalidation paths); there
   is no Redis-less mode.
-- **`zen-brain` cache invalidation**: in the Zen-internal profile the
-  collection loop purges `ai:*` cache namespaces on critical events. This is
-  a real cross-component side effect wired in `internal/cache`; standalone
-  users running a bare Redis get harmless no-op SCAN/DEL cycles.
+- **Cache invalidation is opt-in and least-privilege** (see below): the
+  default deletes NOTHING on the configured Redis. A Redis this service
+  shares with other applications is never touched unless you grant an
+  explicit pattern allowlist you own.
+- **Search filters apply in the query** with real pagination and an honest
+  global `total` (COUNT).
 - Feed coverage follows the sources' own terms and rate limits; enrichment
   facts are observations, not a completeness guarantee.
 

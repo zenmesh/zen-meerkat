@@ -74,3 +74,9 @@ jobs:
           docker run --rm zen-meerkat:ci version
           docker run --rm zen-meerkat:ci qualify --in-process > /tmp/img-receipt.json
           python3 -c "import json; r=json.load(open('/tmp/img-receipt.json')); assert r['pass'] and len(r['checks'])==30, r; print('in-container battery: 30/30')"
+      - name: SBOM (SPDX, candidate-bound)
+        uses: anchore/sbom-action@v0
+        with:
+          image: zen-meerkat:ci
+          format: spdx-json
+          artifact-name: zen-meerkat-sbom.spdx.json
