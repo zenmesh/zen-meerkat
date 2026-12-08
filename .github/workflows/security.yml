@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           MOD_GO="$(awk '$1 == "go" {print $2}' go.mod)"
-          BUILDER="$(awk '/^ARG BUILDER_IMAGE=/ {print $2}' Dockerfile | tr -d '"')"
+          BUILDER="$(grep '^ARG BUILDER_IMAGE=' Dockerfile | head -1 | sed 's/^ARG BUILDER_IMAGE=//; s/"//g' | awk '{print $1}')"
           test -n "$MOD_GO" || { echo "::error::go.mod has no 'go' directive"; exit 1; }
           test -n "$BUILDER" || { echo "::error::Dockerfile has no digest-pinned BUILDER_IMAGE"; exit 1; }
           BUILDER_GO="$(docker run --rm "$BUILDER" go version | sed -E 's/.*go([0-9.]+).*/\1/')"
