@@ -13,7 +13,7 @@ as a prerelease is a separate, deliberate choice made at release time.
 
 Releases are fully automated and gated — there is no manual publish path:
 
-1. Push a version tag (`0.1.0` or `v0.1.0`) to `master`.
+1. Push a version tag (`0.1.0` or `v0.1.0`) to `main`.
 2. The `Release` workflow runs the gate job at the tagged commit:
    build, vet, race tests, and the deterministic qualifier battery
    (`qualify --in-process`) must pass.

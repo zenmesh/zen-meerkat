@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -80,3 +80,10 @@ jobs:
           image: zen-meerkat:ci
           format: spdx-json
           artifact-name: zen-meerkat-sbom.spdx.json
+      - name: Container vulnerability scan (HIGH+CRITICAL fail the build)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: zen-meerkat:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true

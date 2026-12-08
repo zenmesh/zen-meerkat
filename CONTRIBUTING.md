@@ -32,7 +32,7 @@ release lands, issues and discussion are the best ways to help:
 
 ## Pull requests
 
-1. Fork + branch from `master`.
+1. Fork + branch from `main`.
 2. Keep commits signed and messages descriptive.
 3. CI must be green (build, vet, race tests, govulncheck, gofmt).
 4. Behavior changes need a qualifier-battery or unit-test companion.
