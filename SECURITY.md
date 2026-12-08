@@ -24,7 +24,7 @@ business days and a coordinated fix timeline before any public disclosure.
   performs no generic fetch/exec surface (the MCP toolset is read-only).
 - **No secrets at rest.** Feed credentials arrive via environment variables
   in this standalone profile and are never logged. Zen-managed profiles use
-  governed Lock custody instead of raw env vars.
+  governed secrets custody instead of raw env vars.
 - **Request bounds**: enrich ≤ 1000 CVEs and a 1 MiB body; MCP bodies ≤ 1 MiB;
   feed responses ≤ 64 MiB; event ids pass an argument grammar that refuses
   shell/URL/SQL shapes.

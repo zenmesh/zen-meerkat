@@ -17,7 +17,7 @@ intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches it
 ## What Meerkat must NEVER own
 - vulnerability policy authority (what counts as "must patch")
 - remediation/execution authority
-- secret custody (Lock domain)
+- secret custody (external secrets-custody domain)
 - estate facts (the Zen Mesh estate-monitoring domain)
 
 ## Integrations (scalable product law: no Control coupling)

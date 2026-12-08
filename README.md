@@ -216,7 +216,7 @@ live-cluster evidence and is never presented as such.
   never estate effects); they are unauthenticated like the rest of the API.
 - Secrets (`NVD_API_KEY`, `GITHUB_TOKEN`, `REDIS_PASSWORD`) are read from the
   environment; nothing is logged at any level. In Zen-managed profiles,
-  credentials live in governed Lock custody — this standalone profile uses
+  credentials live in governed secrets custody — this standalone profile uses
   plain environment variables and says so.
 - Please report vulnerabilities privately — see
   [SECURITY.md](SECURITY.md) (no public issue for security reports).

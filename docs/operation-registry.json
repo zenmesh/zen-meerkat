@@ -222,5 +222,5 @@
  "schema": "meerkat/operation-registry/v1",
  "schema_id": "zenmesh/meerkat-operation-registry/v1",
  "source_law": "zen-mgmt/registries/architecture/four-surface-parity-law.yaml + internal/qualify (Program 1 pattern)",
- "surface_note": "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; Mon dashboards do not substitute); declarative does not exist — never invented"
+ "surface_note": "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; the internal dashboards product does not substitute); declarative does not exist — never invented"
 }
