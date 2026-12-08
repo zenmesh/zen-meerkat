@@ -4,7 +4,7 @@
 # a plain build would report unknown-generation; the runbook law requires
 # the receipt/binary to carry the commit identity).
 ARG GO_VERSION=1.27
-ARG ALPINE_VERSION=3.20
+ARG ALPINE_VERSION=3.21
 
 FROM golang:${GO_VERSION}-alpine AS builder
 RUN apk add --no-cache git
@@ -23,7 +23,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -o /out/zen-meerkat ./cmd
 
 FROM alpine:${ALPINE_VERSION}
-RUN apk --no-cache add ca-certificates tzdata \
+# Upgrade base packages to the latest patched point releases within the
+# pinned minor (the floating base tag can lag a fix by one busybox patch;
+# the vulnerability scan gate fails the build on HIGH+CRITICAL).
+RUN apk --no-cache upgrade \
+    && apk --no-cache add ca-certificates tzdata \
     && adduser -D -s /bin/sh zenuser
 WORKDIR /home/zenuser
 COPY --from=builder /out/zen-meerkat ./zen-meerkat
