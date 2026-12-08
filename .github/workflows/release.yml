@@ -65,9 +65,13 @@ jobs:
       # MEERKAT GATE (beyond the cleaner pipeline): the deterministic
       # qualifier must pass AT THE TAGGED COMMIT and the receipt's
       # generation must equal that commit — a stale receipt can never
-      # green a release.
+      # green a release. NOTE: the binary is BUILT first — `go run` does
+      # not stamp VCS info (the generation law), and this gate exists to
+      # bind the receipt to the tagged commit.
       - name: Qualifier battery at the tagged commit
-        run: go run ./cmd qualify --in-process | tee /tmp/receipt.json
+        run: |
+          go build -o /tmp/meerkat ./cmd
+          /tmp/meerkat qualify --in-process | tee /tmp/receipt.json
       - name: Receipt is candidate-bound (generation == tag commit)
         run: |
           python3 - <<'EOF'
