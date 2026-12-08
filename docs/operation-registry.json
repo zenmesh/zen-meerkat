@@ -219,8 +219,8 @@
  "product": "zen-meerkat",
  "registry_digest": "sha256:a4459a939ee138188c2f48f2bc029550c0a9e35d71c62a44a382bffec0884002",
  "registry_law": "one table drives the API mux, the MCP tool table, the CLI verbs and the semantic digest; MCP stays read-only until demand is proven (recorded law); mutating ops touch ONLY meerkat's own store",
- "schema": "zen-remediator-style/operation-registry/v1",
- "schema_id": "kube-zen/meerkat-operation-registry/v1",
+ "schema": "meerkat/operation-registry/v1",
+ "schema_id": "zenmesh/meerkat-operation-registry/v1",
  "source_law": "zen-mgmt/registries/architecture/four-surface-parity-law.yaml + internal/qualify (Program 1 pattern)",
  "surface_note": "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; Mon dashboards do not substitute); declarative does not exist — never invented"
 }

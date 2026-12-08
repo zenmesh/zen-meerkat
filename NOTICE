@@ -1,0 +1,32 @@
+zen-meerkat
+Copyright 2026 Zen Mesh
+
+This product includes software developed by the Zen Mesh project
+(https://github.com/zenmesh/zen-meerkat).
+
+This product includes software from the following open source projects:
+
+- jackc/pgx (MIT license)
+  - github.com/jackc/pgx/v5
+  - github.com/jackc/puddle/v2
+
+- Prometheus (Apache License 2.0)
+  - github.com/prometheus/client_golang
+  - github.com/prometheus/client_model
+  - github.com/prometheus/common
+  - github.com/prometheus/procfs
+
+- Uber zap (MIT license)
+  - go.uber.org/zap
+  - go.uber.org/multierr
+
+- The Go Authors (BSD 3-Clause license)
+  - golang.org/x/time
+  - golang.org/x/text
+  - golang.org/x/sync
+  - golang.org/x/crypto
+  - golang.org/x/sys
+
+- go-redis (BSD 3-Clause license)
+  - github.com/go-redis/redis/v8
+  - github.com/dgryski/go-rendezvous

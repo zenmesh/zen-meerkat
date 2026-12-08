@@ -15,7 +15,8 @@
 //   - the limiter is per-pattern and synchronized (concurrent Invalidate
 //     callers share one honest budget per pattern; KEV bypasses).
 //
-// The Zen-internal behavior (purging the zen-brain `ai:*` namespaces) is
+// The Zen-internal behavior (purging the internal consumer's `ai:*`
+// namespaces) is
 // reproducible ONLY through explicitly documented configuration — see
 // README "Cache invalidation".
 package cache

@@ -3,7 +3,7 @@
 // Package qualify: the PRODUCT-OWNED DETERMINISTIC QUALIFIER (Programs
 // 3/18 pattern). It runs in-process law batteries against the real API
 // handlers and emits a generation-bound JSON receipt consumable by a human,
-// by Maestro, or by independent acceptance — with no runtime dependency on
+// by automation, or by independent acceptance — with no runtime dependency on
 // any of them.
 //
 // GENERATION BINDING: the receipt carries the Go build info (vcs revision

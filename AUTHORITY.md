@@ -12,20 +12,20 @@ intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches it
 | External intel | NVD / CISA / GitHub / FIRST (upstream) | observed, never owned |
 | Enrichment facts | Meerkat | derived, reproducible |
 | Vulnerability POLICY | NOT Meerkat (Trust/domain policy owners) | Meerkat reports facts; policy engines decide |
-| Remediation | NOT Meerkat (Remediator/Maestro domains) | Meerkat emits facts, no effect authority |
+| Remediation | NOT Meerkat (the Zen Mesh remediation/orchestration domains) | Meerkat emits facts, no effect authority |
 
 ## What Meerkat must NEVER own
 - vulnerability policy authority (what counts as "must patch")
 - remediation/execution authority
 - secret custody (Lock domain)
-- estate facts (Mon/Collector domain)
+- estate facts (the Zen Mesh estate-monitoring domain)
 
 ## Integrations (scalable product law: no Control coupling)
 - enrollment → Identity; capability → Trust; connectivity → generic Fabric
-- consumers read the events API (Mon dashboards, Support context, future
+- consumers read the events API (dashboards, support tooling, future
   security tooling)
 - qualification → product-owned deterministic qualifier (`meerkat.qualify`),
-  Maestro-consumable later without a runtime dependency
+  machine-consumable later without a runtime dependency
 
 ## Surfaces (Program 16 target state)
 - HTTP API (exists): `GET /api/v1/threat-events`, `GET /api/v1/threat-events/{id}`,
@@ -34,7 +34,7 @@ intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches it
 - MCP (bounded, read-only): threat_events_list, threat_event_get, health,
   meerkat_qualify — no arbitrary fetch, no generic execution
 - UI: deferred until operator demand exists (the read API serves dashboards;
-  a UI would duplicate Mon). Documented N/A, not fake-passed.
+  a UI would duplicate existing monitoring surfaces). Documented N/A, not fake-passed.
 
 ## State
 Stateful (Postgres/CockroachDB store + Redis cache). Migrations exist
@@ -48,7 +48,7 @@ refresh is UNAVAILABLE even with a fresh prior success); stale threat data
 is never presented as current.
 
 ## Current status (honest)
-Imported from the kube-zenold archive; the lane treats legacy
+Imported from Zen Mesh history; the lane treats legacy
 "production-ready" README claims as UNPROVEN until the qualifier and
 packaging exist as evidence. 2026-11-12 (owner decision, recorded in
 zenmesh workspace coordination/OWNER-DECISIONS.md "Owner removes

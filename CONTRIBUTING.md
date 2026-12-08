@@ -1,11 +1,9 @@
 # Contributing to zen-meerkat
 
-Thanks for your interest. The repository is in **pre-release OSS readiness**:
-a license decision is still pending, so **the project cannot accept
-code contributions yet**. Once the license lands, this file becomes the
-normal contribution guide.
+Thanks for your interest! zen-meerkat is licensed under
+[Apache-2.0](LICENSE) and welcomes contributions. Until the first public
+release lands, issues and discussion are the best ways to help:
 
-Until then you are welcome to:
 
 - open issues for bugs you hit running the quickstart or demo;
 - discuss the architecture (the deterministic qualifier, the currentness
@@ -32,7 +30,7 @@ Until then you are welcome to:
   the tests enforce this).
 - No secrets in code, logs, tests or fixtures.
 
-## Pull requests (after license landing)
+## Pull requests
 
 1. Fork + branch from `master`.
 2. Keep commits signed and messages descriptive.

@@ -5,11 +5,11 @@ security intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches
 it with EPSS exploit-probability scores, normalizes it into deduplicated threat
 events, and serves them over a read-only HTTP API and a bounded MCP surface.
 
-**Status: pre-release.** The code is real and tested (deterministic qualifier,
-30-check battery, adversarial injection probes, contract-differential receipt
-law), but this project is still going through its OSS-readiness review: a
-license decision is pending, CI/public distribution are not yet established,
-and live-feed behavior should be treated as under qualification. See
+**Status: pre-release (Apache-2.0).** The code is real and tested
+(deterministic qualifier, 30-check battery, adversarial injection probes,
+contract-differential receipt law, live-feed-tested ingestion). The
+repository is preparing for public distribution; behavior should be
+treated as under qualification until the first tagged release. See
 [LIMITATIONS](#limitations-and-honest-scope) before relying on it.
 
 zen-meerkat is developed as part of [Zen Mesh](https://zen-mesh.io) and is being
@@ -111,7 +111,7 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 | Variable | Default | Description |
 |---|---|---|
 | `CRDB_DSN` | — (required) | CockroachDB/PostgreSQL connection string |
-| `REDIS_URL` | `redis-saas:6379` | Redis address (change for standalone use) |
+| `REDIS_URL` | `localhost:6379` | Redis address |
 | `REDIS_PASSWORD` | — | Redis password (optional) |
 | `LISTEN_ADDR` | `:8080` | HTTP API + MCP listen address (set `127.0.0.1:8080` locally) |
 | `METRICS_LISTEN_ADDR` | `:9090` | Prometheus metrics listen address |
@@ -138,8 +138,8 @@ Behavior: ≤ 3 purges/hour/pattern (KEV events bypass), ≤ 1000 deletes per
 cycle (bounded), failures propagate (a failed purge marks the collection run
 `partial`).
 
-The Zen-internal profile (deleting the zen-brain `ai:*` namespaces on
-critical events) is reproducible with exactly:
+The Zen-internal profile (deleting the internal consumer's `ai:*`
+namespaces on critical events) is reproducible with exactly:
 
 ```bash
 CACHE_INVALIDATION_ENABLED=true
@@ -223,8 +223,9 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Pre-release**: license decision, CI hardening and public distribution
-  are pending; do not redistribute until the license lands.
+- **Pre-release**: no version has been published yet; CI hardening and
+  public distribution land with the first tagged release. Licensed
+  [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the
   exposure is roadmap — see above).
 - **Search pagination is windowed**: results and `total` are bounded by

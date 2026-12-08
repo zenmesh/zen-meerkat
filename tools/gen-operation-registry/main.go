@@ -61,8 +61,8 @@ func main() {
 		})
 	}
 	doc := map[string]any{
-		"schema":           "zen-remediator-style/operation-registry/v1",
-		"schema_id":        "kube-zen/meerkat-operation-registry/v1",
+		"schema":           "meerkat/operation-registry/v1",
+		"schema_id":        "zenmesh/meerkat-operation-registry/v1",
 		"product":          "zen-meerkat",
 		"owner":            "scout (quality ownership per the 2026-10-05 mega-tranche; product lane: meerkat)",
 		"generated":        true,

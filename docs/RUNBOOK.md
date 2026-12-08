@@ -23,7 +23,7 @@ meerkat version            # the build stamps the generation via -ldflags (see B
 | `PORT` | `8080` | API listener |
 | `METRICS_PORT` | `9090` | Prometheus metrics listener |
 | `CRDB_DSN` | — (required) | CockroachDB DSN; startup FAILS CLOSED without it |
-| `REDIS_URL` | `redis-saas:6379` | cache/rate-limit backend |
+| `REDIS_URL` | `localhost:6379` | cache/rate-limit backend |
 | `REDIS_PASSWORD` | — | set when Redis requires auth |
 | `NVD_API_KEY` | — | raises NVD to 2000 req/10min (anon: 10 req/30sec) |
 | `GITHUB_TOKEN` | — | raises GH advisories to 5000 req/hour |

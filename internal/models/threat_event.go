@@ -52,7 +52,8 @@ type CacheInvalidationRequest struct {
 	Timestamp  time.Time `json:"timestamp"`
 }
 
-// BrainKnowledgeUpdate for zen-brain integration
+// KnowledgeUpdate carries the payload shape for downstream
+// knowledge-update consumers (the brain_update action label).
 type BrainKnowledgeUpdate struct {
 	CVEID      string    `json:"cve_id"`
 	Mitigation string    `json:"mitigation"` // AI-readable mitigation text

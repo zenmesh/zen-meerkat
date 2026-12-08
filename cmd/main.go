@@ -129,7 +129,7 @@ func runServer() {
 	// deployments should set 127.0.0.1 addresses — see README security.
 	listenAddr := getEnv("LISTEN_ADDR", ":8080")
 	metricsAddr := getEnv("METRICS_LISTEN_ADDR", ":9090")
-	redisURL := getEnv("REDIS_URL", "redis-saas:6379")
+	redisURL := getEnv("REDIS_URL", "localhost:6379")
 	redisPassword := getEnv("REDIS_PASSWORD", "")
 	crdbDSN := getEnv("CRDB_DSN", "")
 	nvdAPIKey := getEnv("NVD_API_KEY", "")
