@@ -1,0 +1,93 @@
+# Default values for zen-meerkat.
+#
+# SECURITY POSTURE (read before deploying beyond a cluster):
+# the API, MCP and metrics surfaces are unauthenticated by design — they
+# are meant to run cluster-internally (ClusterIP service) behind an
+# authenticating front if anything outside the cluster needs them.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/zenmesh/zen-meerkat
+  # Version tag; never use :latest for production installs.
+  # Kept in step with Chart.yaml appVersion AND with a version that actually
+  # has a published image. The release workflow rebinds BOTH `tag` and
+  # `digest` at package time; when `digest` is set it wins over `tag` —
+  # installs are digest-pinned to exactly the released, signed image.
+  tag: "0.1.0"
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+  metricsPort: 9090
+
+# External state: Meerkat requires an existing CockroachDB/PostgreSQL and
+# Redis. The chart does NOT bundle databases — point it at yours and keep
+# the DSN in your own Secret (credentials are referenced, never rendered).
+database:
+  # Name of an existing Secret with the connection string.
+  existingSecret: zen-meerkat-db
+  existingSecretKey: CRDB_DSN
+redis:
+  address: "redis:6379"
+  # Optional password: referenced from an existing Secret (never rendered).
+  existingSecret: ""
+  existingSecretKey: REDIS_PASSWORD
+
+# Collection cadence and feed credentials.
+config:
+  pollIntervalHours: 1
+  collectorsEnabled: true
+  # Optional higher feed rate limits — reference from an existing Secret.
+  nvdApiKeySecret: ""
+  nvdApiKeySecretKey: NVD_API_KEY
+  githubTokenSecret: ""
+  githubTokenSecretKey: GITHUB_TOKEN
+  # Cache-invalidation grant: DISABLED by default — the service deletes
+  # NOTHING on the configured Redis. To enable, list explicit glob patterns
+  # with a literal prefix you own (see README "Cache invalidation").
+  cacheInvalidationEnabled: false
+  cacheInvalidationPatterns: []
+
+resources:
+  requests:
+    memory: "64Mi"
+    cpu: "10m"
+  limits:
+    memory: "256Mi"
+    cpu: "100m"
+
+podSecurityContext: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 30
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

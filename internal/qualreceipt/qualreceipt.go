@@ -189,9 +189,10 @@ func isSHA256Form(s string) bool {
 	h := s[len(p):]
 	for i := 0; i < len(h); i++ {
 		c := h[i]
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') {
+			continue
 		}
+		return false
 	}
 	return true
 }

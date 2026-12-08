@@ -1,0 +1,34 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - misspell
+    - unconvert
+    - copyloopvar
+  settings:
+    errcheck:
+      # Handled-error paths the battery covers deliberately (logged-and-
+      # continued collectors) are the codebase's documented posture; do
+      # not chase every ignore with a blank assignment.
+      check-type-assertions: false
+
+formatters:
+  enable:
+    - gofmt
+
+issues:
+  # The honest-failure-class posture means some collectors intentionally
+  # log-and-continue on partial failure; the tests cover those paths.
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck

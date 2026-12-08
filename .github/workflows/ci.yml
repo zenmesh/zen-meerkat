@@ -1,38 +1,64 @@
 name: CI
 
+# Distribution-parity CI (mirrors the zen-cleaner workflow family):
+# lint / test (race + the deterministic qualifier receipt gate) / build /
+# standalone supply-chain (credential-free cold build + private-dependency
+# guards) / docker (image + in-container battery + SBOM + container
+# vulnerability scan). Release publishing lives in release.yml and is
+# tag-gated only.
+
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
-
 jobs:
-  test:
-    name: build / vet / race tests / gofmt
+  lint:
+    name: Lint (golangci-lint)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - uses: actions/setup-go@3041bf56c941b39c61721a86cd11f3bb1338122a # v5.2.0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27"
-          check-latest: true
-      - name: Build
-        run: go build ./...
-      - name: Vet
-        run: go vet ./...
-      - name: gofmt (no diffs allowed)
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Verify Go version matches go.mod
         run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then
-            echo "gofmt needed:"; echo "$out"; exit 1
-          fi
+          EXPECTED="$(awk '$1=="go" {print $2}' go.mod)"
+          go version | grep -q "go$EXPECTED" || { echo "go version mismatch (want go$EXPECTED)"; exit 1; }
+      - name: Install golangci-lint (built with the module toolchain)
+        run: |
+          GOTOOLCHAIN=go$(awk '$1=="go" {print $2}' go.mod).0 \
+            go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Run golangci-lint
+        run: golangci-lint run --timeout=5m
+
+  test:
+    name: Test (race) + qualifier receipt gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Race tests
-        run: go test -race ./...
-      - name: In-process qualifier (real battery at HEAD)
+        run: go test -race -timeout=15m ./...
+      - name: In-process qualifier (the real battery at this commit)
         run: go run ./cmd qualify --in-process | tee /tmp/receipt.json
       - name: Qualifier receipt must pass
         run: |
@@ -44,27 +70,72 @@ jobs:
           print(f"receipt ok: {len(r['checks'])} checks, generation {r['generation'][:12]}")
           EOF
 
-  govulncheck:
-    name: dependency vulnerability scan
+  build:
+    name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - uses: actions/setup-go@3041bf56c941b39c61721a86cd11f3bb1338122a # v5.2.0
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: "1.27"
-          check-latest: true
-      - name: govulncheck
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
+          mkdir -p bin
+          go build -o bin/zen-meerkat ./cmd
+          file bin/zen-meerkat
+
+  standalone-supply-chain:
+    name: Standalone OSS — credential-free cold build + guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # THE CREDENTIAL-FREE LAW: the standalone OSS build must succeed with
+      # an EMPTY module cache, NO git credentials (global/system config
+      # discarded), NO SSH agent and NO inherited authentication — public
+      # dependencies only, from the public proxy.
+      - name: Credential-free cold build + module verify
+        env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_SYSTEM: /dev/null
+          GIT_TERMINAL_PROMPT: '0'
+          SSH_AUTH_SOCK: ''
+          GOPROXY: 'https://proxy.golang.org,direct'
+          GOPRIVATE: ''
+        run: |
+          CACHEDIR="$(mktemp -d)"
+          export GOMODCACHE="$CACHEDIR/gomodcache"
+          export GOCACHE="$CACHEDIR/gocache"
+          go build ./...
+          go mod verify
+          echo "credential-free cold build OK (public module graph verified)"
+      - name: Private-dependency + tree guards
+        run: go test ./test/repo/... -count=1
 
   docker:
-    name: image build + in-container qualify
+    name: Image + in-container battery + SBOM + vuln scan
     runs-on: ubuntu-latest
-    needs: test
+    timeout-minutes: 30
+    needs: [test, build]
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Build image (generation stamped from HEAD)
         run: |
@@ -74,12 +145,6 @@ jobs:
           docker run --rm zen-meerkat:ci version
           docker run --rm zen-meerkat:ci qualify --in-process > /tmp/img-receipt.json
           python3 -c "import json; r=json.load(open('/tmp/img-receipt.json')); assert r['pass'] and len(r['checks'])==30, r; print('in-container battery: 30/30')"
-      - name: SBOM (SPDX, candidate-bound)
-        uses: anchore/sbom-action@f325610c9f50a54015d37c8d16cb3b0e2c8f4de0 # v0.18.0
-        with:
-          image: zen-meerkat:ci
-          format: spdx-json
-          artifact-name: zen-meerkat-sbom.spdx.json
       - name: Container vulnerability scan (HIGH+CRITICAL fail the build)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -87,3 +152,9 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
           ignore-unfixed: true
+      - name: SBOM (SPDX, candidate-bound)
+        uses: anchore/sbom-action@f325610c9f50a54015d37c8d16cb3b0e2c8f4de0 # v0.18.0
+        with:
+          image: zen-meerkat:ci
+          format: spdx-json
+          artifact-name: zen-meerkat-sbom.spdx.json

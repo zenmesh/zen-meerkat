@@ -55,7 +55,6 @@ type LogEntry struct {
 type Logger struct {
 	svc           string
 	defaultFields []Field
-	mu            sync.RWMutex
 }
 
 var (
@@ -251,7 +250,7 @@ func (l *Logger) log(ctx context.Context, level LogLevel, msg string, err error,
 	// Marshal to JSON (merge Extra fields)
 	jsonMap := make(map[string]interface{})
 	jsonBytes, _ := json.Marshal(entry)
-	json.Unmarshal(jsonBytes, &jsonMap)
+	_ = json.Unmarshal(jsonBytes, &jsonMap)
 
 	// Merge extra fields
 	for k, v := range entry.Extra {
@@ -338,7 +337,9 @@ func parseLogLevel(level string) LogLevel {
 
 func parseFloat(s string) float64 {
 	var f float64
-	fmt.Sscanf(s, "%f", &f)
+	// A malformed sample value parses to 0 by contract (best-effort
+	// metric extraction); the discard is the documented behavior.
+	_, _ = fmt.Sscanf(s, "%f", &f)
 	return f
 }
 

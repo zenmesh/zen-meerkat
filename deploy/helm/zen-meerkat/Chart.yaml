@@ -1,0 +1,47 @@
+apiVersion: v2
+name: zen-meerkat
+description: Zen Meerkat - threat-intelligence collection and enrichment (NVD, CISA KEV, GitHub advisories, EPSS) with a read-only HTTP API, bounded MCP surface and a deterministic qualifier
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+# Truthful, public project metadata. No HA/SOC2/production-qualification claim
+# is made: this is a 0.x community project (see RELEASING.md).
+home: https://github.com/zenmesh/zen-meerkat
+sources:
+  - https://github.com/zenmesh/zen-meerkat
+maintainers:
+  - name: Zen Mesh
+    email: zen@zen-mesh.io
+    url: https://github.com/zenmesh
+keywords:
+  - threat-intelligence
+  - cve
+  - kev
+  - epss
+  - security
+  - observability
+annotations:
+  # Artifact Hub annotation (https://artifacthub.io/docs/topics/annotations/helm/)
+  # Every description string is quoted on purpose — Artifact Hub rejects
+  # unquoted strings containing {}:[],&*#?|-<>=!%@ (the zen-cleaner chart
+  # learned this the hard way; versions before the quoting fix are not
+  # indexed there).
+  artifacthub.io/changes: |
+    - kind: added
+      description: "First chart release: threat-intelligence collection from NVD, CISA KEV and GitHub Security Advisories with EPSS enrichment."
+    - kind: added
+      description: "Read-only HTTP API and bounded MCP surface; the API and MCP are unauthenticated by design and intended for cluster-internal deployment behind an authenticating proxy."
+    - kind: security
+      description: "Cache invalidation on the configured Redis is disabled by default; enabling it requires an explicit pattern allowlist and the default deletes nothing."
+    - kind: security
+      description: "Release images are signed keylessly (Sigstore OIDC, identity constrained to this repository's release workflow) and the release fails if the signature is missing; an SPDX SBOM is attested to the published image digest."
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: source code
+      url: https://github.com/zenmesh/zen-meerkat
+    - name: chart source
+      url: https://github.com/zenmesh/zen-meerkat/tree/main/deploy/helm/zen-meerkat
+    - name: support
+      url: https://github.com/zenmesh/zen-meerkat/issues
+    - name: security report
+      url: https://github.com/zenmesh/zen-meerkat/blob/main/SECURITY.md

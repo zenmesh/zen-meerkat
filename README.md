@@ -93,6 +93,40 @@ export GITHUB_TOKEN=...
 go run ./cmd serve
 ```
 
+### Kubernetes (Helm chart)
+
+A digest-pinned chart ships with each release (from `0.1.0` on):
+
+```console
+helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
+  --version 0.1.0 --namespace zen-meerkat --create-namespace \
+  --set database.existingSecret=zen-meerkat-db
+```
+
+The chart references every credential from an existing Secret (never
+renders them), keeps the Service `ClusterIP`, runs non-root with a
+read-only root filesystem, and leaves cache invalidation disabled unless
+you explicitly grant patterns. An HTTP chart index ships on every GitHub
+release (`index.yaml`), and the chart metadata carries Artifact Hub
+annotations.
+
+### Verifying release artifacts (cosign, keyless)
+
+Release images are signed keylessly (Sigstore OIDC, identity constrained
+to this repository's release workflow); the release fails if the
+signature is missing, and an SPDX SBOM is attested to the published
+digest. Verify before installing:
+
+```console
+cosign verify \
+  --certificate-identity-regexp '^https://github\.com/zenmesh/zen-meerkat/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/zenmesh/zen-meerkat@<digest>
+```
+
+See [docs/security/supply-chain.md](docs/security/supply-chain.md) for the
+full artifact inventory and verification steps.
+
 ### Docker image
 
 ```bash

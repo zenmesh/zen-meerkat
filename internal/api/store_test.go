@@ -4,34 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 )
-
-// mockPool is a test implementation that simulates database operations
-type mockPool struct {
-	queryResults []*models.ThreatEvent
-	queryError   error
-	execError    error
-	execCount    int
-}
-
-func (m *mockPool) Query(ctx context.Context, sql string, args ...interface{}) (pgx.Rows, error) {
-	// Return mock rows - simplified for testing
-	return nil, m.queryError
-}
-
-func (m *mockPool) QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row {
-	// Return mock row - simplified for testing
-	return nil
-}
-
-func (m *mockPool) Exec(ctx context.Context, sql string, arguments ...interface{}) (interface{}, error) {
-	m.execCount++
-	return nil, m.execError
-}
 
 func TestNewStore(t *testing.T) {
 	logger := logging.NewLogger("store-test")

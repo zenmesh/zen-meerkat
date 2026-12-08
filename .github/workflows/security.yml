@@ -1,0 +1,58 @@
+name: Security
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 0 * * 0' # Weekly on Sunday
+
+jobs:
+  govulncheck:
+    name: Go Vulnerability Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # REGRESSION GUARD (zen-cleaner practice): govulncheck scans the
+      # MODULE with the go.mod-declared toolchain, but the RELEASED image
+      # is built by the Dockerfile's digest-pinned golang builder. If
+      # go.mod is bumped for a stdlib advisory and the builder pin lags,
+      # this gate stays green while the shipped binary stays vulnerable.
+      # The builder must therefore report a Go version >= the module
+      # toolchain (newer is fine; the directive is a minimum).
+      - name: Verify builder toolchain is not older than the module toolchain
+        run: |
+          set -euo pipefail
+          MOD_GO="$(awk '$1 == "go" {print $2}' go.mod)"
+          BUILDER="$(awk '/^ARG BUILDER_IMAGE=/ {print $2}' Dockerfile | tr -d '"')"
+          test -n "$MOD_GO" || { echo "::error::go.mod has no 'go' directive"; exit 1; }
+          test -n "$BUILDER" || { echo "::error::Dockerfile has no digest-pinned BUILDER_IMAGE"; exit 1; }
+          BUILDER_GO="$(docker run --rm "$BUILDER" go version | sed -E 's/.*go([0-9.]+).*/\1/')"
+          echo "module toolchain: go$MOD_GO; builder image reports: go$BUILDER_GO"
+          LOWEST="$(printf '%s\n%s\n' "$MOD_GO" "$BUILDER_GO" | sort -V | head -1)"
+          if [ "$LOWEST" != "$MOD_GO" ]; then
+            echo "::error::builder toolchain (go$BUILDER_GO) is OLDER than the module toolchain (go$MOD_GO). Bump the Dockerfile builder digest to go$MOD_GO or newer."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+
+      - name: Run govulncheck
+        run: "$(go env GOPATH)/bin/govulncheck ./..."

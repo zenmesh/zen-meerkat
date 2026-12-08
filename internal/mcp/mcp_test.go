@@ -36,7 +36,7 @@ func rpc(t *testing.T, h http.Handler, body string) map[string]interface{} {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var m map[string]interface{}
 	if err := json.NewDecoder(resp.Body).Decode(&m); err != nil {
 		t.Fatalf("non-JSON: %v", err)

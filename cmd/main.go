@@ -84,7 +84,7 @@ func eventsCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "DEPENDENCY_UNAVAILABLE:", err)
 		return 1
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	fmt.Println(string(body))
 	if resp.StatusCode != http.StatusOK {
@@ -154,7 +154,7 @@ func runServer() {
 		redisOpts.Password = redisPassword
 	}
 	redisClient := redis.NewClient(redisOpts)
-	defer redisClient.Close()
+	defer func() { _ = redisClient.Close() }()
 
 	// Test Redis connection
 	if err := redisClient.Ping(ctx).Err(); err != nil {
@@ -370,11 +370,15 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 			logger.Error(ctx, "Collector failed", err, logging.Op("collection"),
 				logging.String("collector", collector.Name()))
 			failedCollectors = append(failedCollectors, collector.Name())
-			_ = store.RecordCollectorRun(ctx, collector.Name(), "failed", 0, 0, durationMs, err.Error())
+			if rErr := store.RecordCollectorRun(ctx, collector.Name(), "failed", 0, 0, durationMs, err.Error()); rErr != nil {
+				logger.Warn(ctx, "Failed to record collector run", logging.Op("collection"), logging.String("collector", collector.Name()), logging.String("error", rErr.Error()))
+			}
 			continue
 		}
 		allEvents = append(allEvents, events...)
-		_ = store.RecordCollectorRun(ctx, collector.Name(), "success", len(events), 0, durationMs, "")
+		if rErr := store.RecordCollectorRun(ctx, collector.Name(), "success", len(events), 0, durationMs, ""); rErr != nil {
+			logger.Warn(ctx, "Failed to record collector run", logging.Op("collection"), logging.String("collector", collector.Name()), logging.String("error", rErr.Error()))
+		}
 	}
 	events := allEvents
 
@@ -382,14 +386,14 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		err := fmt.Errorf("all collectors failed: %s", strings.Join(failedCollectors, ", "))
 		logger.Error(ctx, "Collection failed", err, logging.Op("collection"))
 		duration := time.Since(start)
-		store.RecordCollectorRun(ctx, "all", "failed", 0, 0, int(duration.Milliseconds()), err.Error())
+		_ = store.RecordCollectorRun(ctx, "all", "failed", 0, 0, int(duration.Milliseconds()), err.Error())
 		return
 	}
 
 	if len(events) == 0 {
 		logger.Info(ctx, "No new events collected", logging.Op("collection"))
 		duration := time.Since(start)
-		store.RecordCollectorRun(ctx, "all", "success", 0, 0, int(duration.Milliseconds()), "")
+		_ = store.RecordCollectorRun(ctx, "all", "success", 0, 0, int(duration.Milliseconds()), "")
 		return
 	}
 
@@ -400,7 +404,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	if err != nil {
 		logger.Error(ctx, "Normalization failed", err, logging.Op("collection"))
 		duration := time.Since(start)
-		store.RecordCollectorRun(ctx, "all", "partial", len(events), 0, int(duration.Milliseconds()), err.Error())
+		_ = store.RecordCollectorRun(ctx, "all", "partial", len(events), 0, int(duration.Milliseconds()), err.Error())
 		return
 	}
 
@@ -411,7 +415,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	if err := store.Store(ctx, normalized); err != nil {
 		logger.Error(ctx, "Storage failed", err, logging.Op("collection"))
 		duration := time.Since(start)
-		store.RecordCollectorRun(ctx, "all", "partial", len(events), len(normalized), int(duration.Milliseconds()), err.Error())
+		_ = store.RecordCollectorRun(ctx, "all", "partial", len(events), len(normalized), int(duration.Milliseconds()), err.Error())
 		return
 	}
 
@@ -441,7 +445,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		aggregateDetail += fmt.Sprintf("%d cache invalidation error(s)", cacheErrors)
 	}
 
-	store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), aggregateDetail)
+	_ = store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), aggregateDetail)
 
 	logger.Info(ctx, "Collection cycle complete",
 		logging.Op("collection"),

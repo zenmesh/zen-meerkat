@@ -1,0 +1,24 @@
+# Artifact Hub repository metadata file
+#
+# This file configures how Artifact Hub indexes and displays packages from this
+# Helm repository. For more information, see:
+# https://artifacthub.io/docs/topics/repositories/#repository-metadata-file
+#
+# Note: Some settings like the verified publisher flag or the ignored packages
+# won't be applied until the next time the repository is processed. The repository
+# is processed when the index.yaml file changes.
+#
+# repositoryID: The ID of the Artifact Hub repository where the packages will be
+# published to. UNSET for zen-meerkat until the maintainer registers the
+# repository on artifacthub.io (one-time, requires the Artifact Hub account)
+# and pastes the issued ID here — that is what enables verified-publisher
+# status. The zen-cleaner chart's metadata file shows the final shape.
+# repositoryID: <issued-at-artifacthub-registration>
+
+# owners: List of owners to claim repository ownership (optional)
+owners:
+  - name: Zen Mesh
+    email: zen@zen-mesh.io
+
+# ignore: Packages that should not be indexed by Artifact Hub (optional)
+# All packages are indexed.

@@ -70,7 +70,7 @@ func (c *CISAKEVCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch KEV catalog: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))

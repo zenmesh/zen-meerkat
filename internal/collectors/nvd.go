@@ -116,7 +116,7 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 
 		// Handle rate limiting (429) and server errors (5xx)
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			c.logger.Warn(ctx, "Rate limited or server error",
 				logging.Op("nvd_collect"),
 				logging.Int("status", resp.StatusCode),
@@ -132,11 +132,11 @@ func (c *NVDCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, erro
 		}
 
 		// Non-retryable error
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))
 		return nil, fmt.Errorf("NVD API returned %d: %s", resp.StatusCode, string(body))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyLimit))

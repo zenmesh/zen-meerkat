@@ -128,7 +128,7 @@ func TestEPSSEnricher_FetchEPSSData_JSON(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{
+		_, _ = w.Write([]byte(`{
 			"status": "ok",
 			"data": [
 				{"cve": "CVE-2024-1234", "epss": 0.75, "percentile": 0.95, "date": "2024-01-01"},
@@ -178,7 +178,7 @@ func TestEPSSEnricher_FetchEPSSData_CSV(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/csv")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`cve,epss,percentile,date
+		_, _ = w.Write([]byte(`cve,epss,percentile,date
 CVE-2024-1234,0.75,0.95,2024-01-01
 CVE-2024-5678,0.50,0.80,2024-01-01
 # Comment line
@@ -227,7 +227,7 @@ func TestEPSSEnricher_FetchEPSSData_HTTPError(t *testing.T) {
 	// Create mock server returning error
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte("Internal Server Error"))
+		_, _ = w.Write([]byte("Internal Server Error"))
 	}))
 	defer server.Close()
 
@@ -283,7 +283,7 @@ func TestEPSSEnricher_CacheStaleness(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{
+		_, _ = w.Write([]byte(`{
 			"status": "ok",
 			"data": [
 				{"cve": "CVE-2024-1234", "epss": 0.80, "percentile": 0.96, "date": "2024-01-02"}

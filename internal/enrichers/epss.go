@@ -225,7 +225,7 @@ func (e *EPSSEnricher) fetchEPSSDataAPI(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to fetch EPSS data: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		// Fallback to CSV format
@@ -270,7 +270,7 @@ func (e *EPSSEnricher) fetchEPSSDataAPI(ctx context.Context) error {
 		var epssResp EPSSResponse
 		decodeErr := json.NewDecoder(io.LimitReader(resp.Body, maxEPSSResponseBytes)).Decode(&epssResp)
 		statusCode := resp.StatusCode
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if decodeErr != nil {
 			e.logger.Warn(ctx, "Failed to decode JSON, trying bulk CSV", logging.Op("epss_fetch"), logging.String("error", decodeErr.Error()))
 			return e.fetchEPSSDataCSV(ctx)
@@ -322,7 +322,7 @@ func (e *EPSSEnricher) fetchEPSSDataCSV(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("failed to fetch EPSS CSV: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))

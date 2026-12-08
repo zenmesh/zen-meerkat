@@ -117,7 +117,7 @@ func (h *Handler) GetThreatEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"events": summaries,
 		"count":  len(summaries),
 		"limit":  limit,
@@ -150,7 +150,7 @@ func (h *Handler) GetThreatEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(event)
+	_ = json.NewEncoder(w).Encode(event)
 }
 
 // Health returns health status with database connectivity check
@@ -193,7 +193,7 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 		} else {
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
-		json.NewEncoder(w).Encode(healthStatus)
+		_ = json.NewEncoder(w).Encode(healthStatus)
 		return
 	}
 
@@ -207,7 +207,7 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(healthStatus)
+	_ = json.NewEncoder(w).Encode(healthStatus)
 }
 
 // EnrichCVEs enriches CVEs with EPSS and KEV data
@@ -268,7 +268,7 @@ func (h *Handler) EnrichCVEs(w http.ResponseWriter, r *http.Request) {
 	observability.EnrichmentRequestsTotal.WithLabelValues("success").Inc()
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"enriched":  enriched,
 		"not_found": notFound,
 		"count":     len(enriched),

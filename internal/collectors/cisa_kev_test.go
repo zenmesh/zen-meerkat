@@ -74,7 +74,7 @@ func TestCISAKEVCollector_Collect_Success(t *testing.T) {
 				}
 			]
 		}`
-		w.Write([]byte(jsonResponse))
+		_, _ = w.Write([]byte(jsonResponse))
 	}))
 	defer server.Close()
 
@@ -137,7 +137,7 @@ func TestCISAKEVCollector_Collect_HTTPError(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte("Internal Server Error"))
+		_, _ = w.Write([]byte("Internal Server Error"))
 	}))
 	defer server.Close()
 
@@ -243,7 +243,7 @@ func TestCISAKEVCollector_Collect_FiltersOldKEVs(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{
+		_, _ = w.Write([]byte(`{
 			"title": "Known Exploited Vulnerabilities Catalog",
 			"catalogVersion": "2024.01.01",
 			"dateReleased": "2024-01-15",

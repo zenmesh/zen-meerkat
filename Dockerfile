@@ -3,10 +3,14 @@
 # (the builder context has no .git, so automatic VCS stamping cannot fire —
 # a plain build would report unknown-generation; the runbook law requires
 # the receipt/binary to carry the commit identity).
-ARG GO_VERSION=1.27
+# The builder is DIGEST-PINNED (supply-chain law: the released binary's
+# toolchain is the pinned image, not a floating tag; security.yml verifies
+# the pinned builder's Go version is never older than go.mod's directive).
+# Bump deliberately, by digest.
+ARG BUILDER_IMAGE="golang@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d" # golang:1.27-alpine
 ARG ALPINE_VERSION=3.21
 
-FROM golang:${GO_VERSION}-alpine AS builder
+FROM ${BUILDER_IMAGE} AS builder
 RUN apk add --no-cache git
 WORKDIR /src
 

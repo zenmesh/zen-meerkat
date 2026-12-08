@@ -1,0 +1,27 @@
+{{/* ServiceAccount-free: the service talks to external CRDB/Redis over
+the network and makes no Kubernetes API calls. */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zen-meerkat.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  # ClusterIP by design: the API/MCP/metrics surfaces are unauthenticated —
+  # keep them cluster-internal and front with an authenticating proxy for
+  # any broader exposure.
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: {{ .Values.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}

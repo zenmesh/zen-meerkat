@@ -134,7 +134,7 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 	observability.APIRequestDurationSeconds.WithLabelValues(r.Method, "/api/v1/threat-events/search").Observe(duration.Seconds())
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"events": summaries,
 		"count":  len(summaries),
 		"limit":  limit,
@@ -168,7 +168,7 @@ func (h *Handler) GetCollectorStatus(w http.ResponseWriter, r *http.Request) {
 	observability.APIRequestDurationSeconds.WithLabelValues(r.Method, "/api/v1/collectors/status").Observe(duration.Seconds())
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(status)
+	_ = json.NewEncoder(w).Encode(status)
 }
 
 // TriggerCollection triggers a manual collection run
@@ -189,7 +189,7 @@ func (h *Handler) TriggerCollection(w http.ResponseWriter, r *http.Request) {
 		observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/collectors/run", "409").Inc()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusConflict)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "unavailable",
 			"message": "collection loop is not running (COLLECTORS_ENABLED=false)",
 		})
@@ -201,7 +201,7 @@ func (h *Handler) TriggerCollection(w http.ResponseWriter, r *http.Request) {
 		observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/collectors/run", "200").Inc()
 		observability.APIRequestDurationSeconds.WithLabelValues(r.Method, "/api/v1/collectors/run").Observe(time.Since(start).Seconds())
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "triggered",
 			"message": "collection trigger deposited; the loop will run it (a run may already be pending)",
 		})
@@ -210,7 +210,7 @@ func (h *Handler) TriggerCollection(w http.ResponseWriter, r *http.Request) {
 		observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/collectors/run", "429").Inc()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "busy",
 			"message": "a collection run is already pending; retry when the current one completes",
 		})

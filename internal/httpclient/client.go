@@ -147,7 +147,7 @@ func (c *HardenedHTTPClient) Do(req *http.Request) (*http.Response, error) {
 func drain(resp *http.Response) {
 	if resp.Body != nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 }
 
