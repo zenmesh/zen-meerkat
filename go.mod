@@ -1,6 +1,6 @@
 module github.com/zenmesh/zen-meerkat
 
-go 1.27.0
+go 1.27.5
 
 require (
 	github.com/go-redis/redis/v8 v8.11.5
