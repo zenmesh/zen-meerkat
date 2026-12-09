@@ -44,6 +44,8 @@ spec:
               value: ":8080"
             - name: METRICS_LISTEN_ADDR
               value: ":9090"
+            - name: MEERKAT_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
             {{- if .Values.config.pollIntervalHours }}
             - name: POLL_INTERVAL_HOURS
               value: {{ .Values.config.pollIntervalHours | quote }}
