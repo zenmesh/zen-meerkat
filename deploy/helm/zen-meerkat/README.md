@@ -7,11 +7,14 @@ read-only HTTP API and a bounded MCP surface.
 
 ## Prerequisites
 
-- Kubernetes 1.22+
-- An existing CockroachDB or PostgreSQL instance (connection string in a Secret)
-- An existing Redis instance
+- Kubernetes 1.22+ — that's all.
 
-The chart does **not** bundle databases.
+Storage is CRD-backed: the chart installs the `meerkat.zen-mesh.io`
+`ThreatEvent` / `CollectorRun` CRDs, and the service stores events as
+resources in its own namespace (deduplicated by idempotent upsert, queryable
+via `kubectl get threatevents`). No external databases. Redis is optional
+(shared caching across replicas / the opt-in invalidation grant) — leave it
+unconfigured and nothing contacts it.
 
 ## Installing
 

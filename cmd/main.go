@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/zenmesh/zen-meerkat/internal/api"
 	"github.com/zenmesh/zen-meerkat/internal/cache"
@@ -24,11 +23,13 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/kev"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/mcp"
-	"github.com/zenmesh/zen-meerkat/internal/migrations"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/normalizer"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
 	"github.com/zenmesh/zen-meerkat/internal/qualify"
+	"github.com/zenmesh/zen-meerkat/internal/storage"
+	"github.com/zenmesh/zen-meerkat/internal/storage/crdstore"
+	"github.com/zenmesh/zen-meerkat/internal/storage/memory"
 )
 
 func main() {
@@ -129,9 +130,13 @@ func runServer() {
 	// deployments should set 127.0.0.1 addresses — see README security.
 	listenAddr := getEnv("LISTEN_ADDR", ":8080")
 	metricsAddr := getEnv("METRICS_LISTEN_ADDR", ":9090")
-	redisURL := getEnv("REDIS_URL", "localhost:6379")
+	// Redis is OPTIONAL (owner decision 2026-12-09): an empty REDIS_URL
+	// runs the service with in-process caches only — no Redis is contacted.
+	redisURL := getEnv("REDIS_URL", "")
 	redisPassword := getEnv("REDIS_PASSWORD", "")
-	crdbDSN := getEnv("CRDB_DSN", "")
+	// STORAGE MODE (STORAGE LAW): inside Kubernetes the durable store is
+	// the meerkat.zen-mesh.io CRD store; outside (local demo) an honest
+	// in-process store is used — events are lost on restart, logged loudly.
 	nvdAPIKey := getEnv("NVD_API_KEY", "")
 	githubToken := getEnv("GITHUB_TOKEN", "")
 	pollInterval := getEnvInt("POLL_INTERVAL_HOURS", 1)
@@ -142,48 +147,49 @@ func runServer() {
 		pollInterval = 1
 	}
 
-	if crdbDSN == "" {
-		logger.Fatal(ctx, "CRDB_DSN environment variable required", nil, logging.Op("startup"))
+	// Initialize Redis client ONLY when configured. The code paths that
+	// touch Redis (KEV secondary cache, the opt-in invalidation grant) all
+	// treat a nil client as disabled — an unconfigured Redis is never
+	// contacted and never blocks startup.
+	var redisClient *redis.Client
+	if redisURL != "" {
+		redisOpts := &redis.Options{
+			Addr: redisURL,
+		}
+		if redisPassword != "" {
+			redisOpts.Password = redisPassword
+		}
+		redisClient = redis.NewClient(redisOpts)
+		defer func() { _ = redisClient.Close() }()
+		if err := redisClient.Ping(ctx).Err(); err != nil {
+			logger.Fatal(ctx, "Failed to connect to Redis", err, logging.Op("startup"), logging.String("url", redisURL))
+		}
+		logger.Info(ctx, "Connected to Redis", logging.Op("startup"), logging.String("url", redisURL))
 	}
 
-	// Initialize Redis client
-	redisOpts := &redis.Options{
-		Addr: redisURL,
+	// STORAGE LAW: durable state = CRDs (in Kubernetes); outside k8s, an
+	// honest in-process store (events lost on restart — logged loudly).
+	var (
+		eventStore storage.ThreatEventStore
+		storeMode  string
+	)
+	if inCluster, inClusterErr := crdstore.InClusterReady(); inCluster && inClusterErr == nil {
+		ttlSeconds := getEnvInt("MEERKAT_EVENT_TTL_SECONDS", 0)
+		crds, err := crdstore.New(getEnv("MEERKAT_NAMESPACE", "default"), ttlSeconds, logger)
+		if err != nil {
+			logger.Fatal(ctx, "CRD store unavailable in-cluster", err, logging.Op("startup"))
+		}
+		eventStore = crds
+		storeMode = "crd"
+	} else {
+		eventStore = memory.New()
+		storeMode = "memory"
+		logger.Warn(ctx, "No in-cluster identity: durable CRD storage unavailable — running with the IN-MEMORY store (events are lost on restart). Deploy inside Kubernetes for the CRD store.",
+			logging.Op("startup"), logging.String("reason", fmt.Sprintf("%v", inClusterErr)))
 	}
-	if redisPassword != "" {
-		redisOpts.Password = redisPassword
-	}
-	redisClient := redis.NewClient(redisOpts)
-	defer func() { _ = redisClient.Close() }()
-
-	// Test Redis connection
-	if err := redisClient.Ping(ctx).Err(); err != nil {
-		logger.Fatal(ctx, "Failed to connect to Redis", err, logging.Op("startup"), logging.String("url", redisURL))
-	}
-	logger.Info(ctx, "Connected to Redis", logging.Op("startup"), logging.String("url", redisURL))
-
-	// Initialize CockroachDB connection
-	dbPool, err := pgxpool.New(ctx, crdbDSN)
-	if err != nil {
-		logger.Fatal(ctx, "Failed to connect to CockroachDB", err, logging.Op("startup"))
-	}
-	defer dbPool.Close()
-
-	// Test database connection
-	if err := dbPool.Ping(ctx); err != nil {
-		logger.Fatal(ctx, "Failed to ping CockroachDB", err, logging.Op("startup"))
-	}
-	logger.Info(ctx, "Connected to CockroachDB", logging.Op("startup"))
-
-	// Run database migrations
-	migrationRunner := migrations.NewRunner(logger, dbPool)
-	if err := migrationRunner.Apply(ctx); err != nil {
-		logger.Fatal(ctx, "Failed to apply database migrations", err, logging.Op("startup"))
-	}
-	logger.Info(ctx, "Database migrations applied successfully", logging.Op("startup"))
+	logger.Info(ctx, "Storage mode", logging.Op("startup"), logging.String("mode", storeMode))
 
 	// Initialize components
-	store := api.NewStore(logger, dbPool)
 	collectorRegistry := collectors.NewRegistry()
 
 	// Register collectors
@@ -227,11 +233,11 @@ func runServer() {
 
 	// Initialize enrichment components
 	epssEnricher := enrichers.NewEPSSEnricher(logger)
-	kevStore := kev.NewStore(logger, dbPool, redisClient)
-	enrichmentService := enrichment.NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	kevStore := kev.NewStore(logger, eventStore, redisClient)
+	enrichmentService := enrichment.NewService(logger, epssEnricher, kevStore, eventStore, policyEngine)
 
 	// Initialize API handler
-	apiHandler := api.NewHandler(logger, store)
+	apiHandler := api.NewHandler(logger, eventStore)
 	apiHandler.SetEnrichmentService(enrichmentService)
 
 	// Wire the documented collectors.run surface to the REAL loop: the
@@ -297,7 +303,7 @@ func runServer() {
 	if !collectorsEnabled {
 		logger.Info(ctx, "Collectors disabled (COLLECTORS_ENABLED=false)", logging.Op("startup"))
 	} else {
-		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, store, collectionTrigger, pollInterval)
+		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, eventStore, collectionTrigger, pollInterval)
 	}
 
 	// Wait for shutdown signal
@@ -323,7 +329,7 @@ func runServer() {
 func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
-	store *api.Store, trigger <-chan struct{}, intervalHours int) {
+	store storage.ThreatEventStore, trigger <-chan struct{}, intervalHours int) {
 
 	ticker := time.NewTicker(time.Duration(intervalHours) * time.Hour)
 	defer ticker.Stop()
@@ -354,7 +360,7 @@ func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 func runCollection(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
-	store *api.Store) {
+	store storage.ThreatEventStore) {
 
 	logger.Info(ctx, "Starting collection cycle...", logging.Op("collection"))
 	start := time.Now()

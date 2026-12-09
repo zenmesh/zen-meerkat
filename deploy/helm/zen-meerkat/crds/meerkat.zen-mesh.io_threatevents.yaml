@@ -1,0 +1,186 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: threatevents.meerkat.zen-mesh.io
+spec:
+  group: meerkat.zen-mesh.io
+  names:
+    kind: ThreatEvent
+    listKind: ThreatEventList
+    plural: threatevents
+    singular: threatevent
+    shortNames:
+      - tev
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: SEVERITY
+          type: string
+          jsonPath: .spec.severity
+        - name: CVSS
+          type: number
+          jsonPath: .spec.cvss
+        - name: EPSS
+          type: number
+          jsonPath: .spec.epss
+        - name: KEV
+          type: boolean
+          jsonPath: .spec.isKev
+        - name: SOURCE
+          type: string
+          jsonPath: .spec.source
+        - name: PUBLISHED
+          type: date
+          jsonPath: .spec.published
+        - name: AGE
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - id
+                - source
+                - type
+                - severity
+                - title
+                - checksum
+              properties:
+                id:
+                  type: string
+                  description: Original event identifier (CVE-..., GHSA-...)
+                  maxLength: 512
+                source:
+                  type: string
+                  description: Collector source (NVD, CISA_KEV, GITHUB_ADVISORY)
+                  maxLength: 128
+                type:
+                  type: string
+                  description: Event type (CVE, KEV, ADVISORY)
+                  maxLength: 128
+                severity:
+                  type: string
+                  enum: [critical, high, medium, low, unknown]
+                cvss:
+                  type: number
+                  format: double
+                epss:
+                  type: number
+                  format: double
+                  description: EPSS exploit-probability score (0-1); 0 = no observation
+                isKev:
+                  type: boolean
+                title:
+                  type: string
+                  maxLength: 1024
+                description:
+                  type: string
+                  maxLength: 32768
+                references:
+                  type: array
+                  maxItems: 256
+                  items:
+                    type: string
+                    maxLength: 2048
+                published:
+                  type: string
+                  description: Original publication date (RFC3339)
+                updated:
+                  type: string
+                  description: Last feed update (RFC3339)
+                components:
+                  type: array
+                  maxItems: 64
+                  items:
+                    type: string
+                    maxLength: 128
+                actions:
+                  type: array
+                  maxItems: 16
+                  items:
+                    type: string
+                    maxLength: 128
+                riskScore:
+                  type: number
+                  format: double
+                rawData:
+                  type: string
+                  description: Original feed payload (bounded at ingest)
+                  maxLength: 32768
+                checksum:
+                  type: string
+                  description: Source dedup checksum
+                  maxLength: 256
+      subresources:
+        status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: collectorruns.meerkat.zen-mesh.io
+spec:
+  group: meerkat.zen-mesh.io
+  names:
+    kind: CollectorRun
+    listKind: CollectorRunList
+    plural: collectorruns
+    singular: collectallback
+    shortNames:
+      - crun
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: COLLECTOR
+          type: string
+          jsonPath: .spec.collectorName
+        - name: STATUS
+          type: string
+          jsonPath: .spec.status
+        - name: COLLECTED
+          type: integer
+          jsonPath: .spec.eventsCollected
+        - name: STORED
+          type: integer
+          jsonPath: .spec.eventsStored
+        - name: AGE
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required:
+                - collectorName
+                - status
+              properties:
+                collectorName:
+                  type: string
+                  maxLength: 128
+                status:
+                  type: string
+                  enum: [success, partial, failed]
+                eventsCollected:
+                  type: integer
+                  format: int64
+                eventsStored:
+                  type: integer
+                  format: int64
+                durationMs:
+                  type: integer
+                  format: int64
+                errorMessage:
+                  type: string
+                  maxLength: 2048
+      subresources:
+        status: {}

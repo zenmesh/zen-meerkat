@@ -12,32 +12,16 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/observability"
+	"github.com/zenmesh/zen-meerkat/internal/storage"
 )
 
 // ThreatEventStore interface for data access
-type ThreatEventStore interface {
-	GetRecent(ctx context.Context, limit int) ([]*models.ThreatEvent, error)
-	GetByID(ctx context.Context, id string) (*models.ThreatEvent, error)
-	GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error)
-	// Search applies filters in the QUERY (not after a bounded fetch):
-	// filtering a window after fetching silently misses matches outside
-	// it — a false-negative class for a search. total is the honest
-	// global match count.
-	Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error)
-	RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error
-	GetCollectorStatus(ctx context.Context) (map[string]interface{}, error)
-}
+// ThreatEventStore is the storage contract (lives in internal/storage;
+// aliased here for handler ergonomics).
+type ThreatEventStore = storage.ThreatEventStore
 
-// SearchFilter carries validated search parameters (free-text term is a
-// data pattern, never SQL syntax — the store escapes wildcards).
-type SearchFilter struct {
-	Severity string
-	Source   string
-	IsKEV    bool
-	Term     string
-	Limit    int
-	Offset   int
-}
+// SearchFilter is the validated search-parameter carrier.
+type SearchFilter = storage.SearchFilter
 
 // Handler handles HTTP requests for threat events
 type Handler struct {
@@ -162,28 +146,34 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	status := "healthy"
 	collectors := []string{"NVD", "CISA_KEV", "GITHUB"}
 
-	// Check database connectivity (only if store is *Store)
-	if store, ok := h.store.(*Store); ok {
-		var eventCount int64
-		err := store.db.QueryRow(ctx, "SELECT COUNT(*) FROM threat_events WHERE ingested_at >= NOW() - INTERVAL '24 hours'").Scan(&eventCount)
+	// Stores that can answer health questions (the CRD store queries its
+	// resources; the memory store reports in-process state).
+	if hs, ok := h.store.(storage.HealthReporter); ok {
+		health, err := hs.HealthStatus(ctx)
 		if err != nil {
 			status = "degraded"
-			h.logger.Warn(ctx, "Health check: database query failed", logging.Op("health"), logging.String("error", err.Error()))
-		}
-
-		// Get last poll time from collector_runs
-		var lastPoll time.Time
-		err = store.db.QueryRow(ctx, "SELECT MAX(started_at) FROM collector_runs").Scan(&lastPoll)
-		if err != nil {
-			// No runs yet, use current time
-			lastPoll = time.Now()
+			h.logger.Warn(ctx, "Health check: store query failed", logging.Op("health"), logging.String("error", err.Error()))
+			health = &storage.HealthSnapshot{
+				Status:     status,
+				LastPoll:   time.Now(),
+				EventCount: 0,
+			}
+		} else {
+			if health.Status != "" {
+				status = health.Status
+			}
+			if health.Collectors == nil {
+				health.Collectors = collectors
+			}
+			health.Status = status
+			health.Collectors = collectors
 		}
 
 		healthStatus := &models.HealthStatus{
 			Status:     status,
-			Collectors: collectors,
-			LastPoll:   lastPoll,
-			EventCount: eventCount,
+			Collectors: health.Collectors,
+			LastPoll:   health.LastPoll,
+			EventCount: health.EventCount,
 			Timestamp:  time.Now(),
 		}
 

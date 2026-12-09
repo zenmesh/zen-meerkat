@@ -37,8 +37,13 @@ intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches it
   a UI would duplicate existing monitoring surfaces). Documented N/A, not fake-passed.
 
 ## State
-Stateful (Postgres/CockroachDB store + Redis cache). Migrations exist
-(`migrations/`). Backup/restore follows the DB, not the process.
+Stateful. Durable state is stored as Kubernetes custom resources
+(`meerkat.zen-mesh.io/v1alpha1` ThreatEvent / CollectorRun — the estate's
+CRD-state pattern, owner directive 2026-12-09; SQL/Postgres storage
+RETIRED). Outside Kubernetes the service runs an honest in-memory store
+(events lost on restart, logged loudly). Redis is optional (the opt-in
+zen-brain invalidation grant). Backup/restore follows the cluster, not the
+process.
 
 ## Feed currentness (H262 item 18)
 Every feed (NVD, CISA KEV, GHSA, EPSS) resolves to exactly one honest state

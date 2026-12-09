@@ -87,13 +87,22 @@ func TestConfigValidateLaw(t *testing.T) {
 	if _, err := NewController(logging.NewLogger("t"), nil, Config{Enabled: true}); err == nil {
 		t.Fatal("NewController must refuse enabled-without-patterns")
 	}
+	// REVIEW LAW (2026-12-09): a grant with NO Redis client is a
+	// configuration contradiction — refused at construction.
+	if _, err := NewController(logging.NewLogger("t"), nil,
+		Config{Enabled: true, Patterns: []string{"ok:*"}}); err == nil {
+		t.Fatal("NewController must refuse a grant with no configured Redis")
+	}
 }
 
 func TestDetermineNamespacesBoundedAndSubstituted(t *testing.T) {
-	c, err := NewController(logging.NewLogger("cache-test"), nil, Config{
-		Enabled:  true,
-		Patterns: []string{"grant:cve:{component}:*", "grant:security:*"},
-	})
+	// A non-nil client pointed at a closed port: grant-path tests here
+	// exercise expansion/rate-limit logic that never contacts Redis.
+	c, err := NewController(logging.NewLogger("cache-test"),
+		redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", DialTimeout: 200 * time.Millisecond}), Config{
+			Enabled:  true,
+			Patterns: []string{"grant:cve:{component}:*", "grant:security:*"},
+		})
 	if err != nil {
 		t.Fatal(err)
 	}

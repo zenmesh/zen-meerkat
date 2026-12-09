@@ -8,13 +8,11 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/zenmesh/zen-meerkat/internal/enrichers"
 	"github.com/zenmesh/zen-meerkat/internal/enrichment"
 	"github.com/zenmesh/zen-meerkat/internal/kev"
@@ -40,22 +38,19 @@ func TestSearchByCVEStoreFailureIs500(t *testing.T) {
 	}
 }
 
-// A wrapped pgx not-found is an honest EMPTY 200 result.
+// A store-level not-found ((nil, nil) per the contract) is an honest
+// EMPTY 200 result.
 func TestSearchByCVENotFoundIsEmpty200(t *testing.T) {
-	h := newTestHandler(&mockStore{err: fmtErrNotFound()})
+	h := newTestHandler(&mockStore{eventsByID: map[string]*models.ThreatEvent{}})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/threat-events/search?cve=CVE-2024-1234", nil)
 	rec := httptest.NewRecorder()
 	h.SearchThreatEvents(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("wrapped not-found must stay a 200 empty result, got %d", rec.Code)
+		t.Fatalf("not-found must stay a 200 empty result, got %d", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), `"count":0`) {
 		t.Fatalf("expected empty result envelope, got %s", rec.Body.String())
 	}
-}
-
-func fmtErrNotFound() error {
-	return fmt.Errorf("query failed: %w", pgx.ErrNoRows)
 }
 
 // TestTriggerCollectionRealToken: the endpoint deposits a token the loop

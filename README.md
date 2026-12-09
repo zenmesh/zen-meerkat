@@ -27,8 +27,8 @@ remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 | EPSS enrichment | FIRST.org EPSS scores (official bulk dataset; paginated API fallback with partial coverage labeled), refreshed daily, cached in-process. Scores are observations — `epss: 0` means *no EPSS observation*, not a measured zero |
 | Normalization | Deduplication by source checksum, severity/categorization normalization |
 | Risk scoring | Composite score: CVSS base × KEV override × EPSS weighting (deterministic, explainable) |
-| Storage | CockroachDB/PostgreSQL (`pgx`), idempotent migrations embedded in the binary |
-| Caching | Redis (KEV store cache + EPSS layers); Redis is required for `serve` |
+| Storage | Kubernetes CRDs — `meerkat.zen-mesh.io` `ThreatEvent` / `CollectorRun` resources (the CRDs ship with the chart); no external database |
+| Caching | In-process caches (KEV catalog + EPSS dataset); Redis optional (shared caching across replicas / the opt-in invalidation grant) |
 | Surfaces | HTTP API, MCP (JSON-RPC 2.0, read-only tools), CLI (`serve`, `qualify`, `events`, `event`, `version`) |
 | Observability | Prometheus metrics (`:9090/metrics`), structured zap logging, health endpoint |
 
@@ -42,8 +42,14 @@ states on the API is on the roadmap — today a feed failure surfaces as run
 status and metrics, not as a per-feed state field.
 
 ![zen-meerkat demo — real terminal recording on a disposable kind cluster: the released 0.1.0 chart installed anonymously from the OCI registry, pods rolling out, live feed collection, health and KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
-*Real terminal recording (~54s): a disposable kind cluster, the **released 0.1.0 chart installed anonymously** from `oci://ghcr.io/zenmesh/charts/zen-meerkat` (digest-pinned image pulled from GHCR), collecting **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) — with typed commands and live outputs: the chart's Kubernetes resources, migrations, health, a live KEV search, enrichment of a real CISA KEV entry, the deterministic 30-check qualifier passing from inside the pod, and the cluster deleted at the end.*
+*Real terminal recording: a disposable kind cluster with the chart installed from source — the **released chart's CRDs and RBAC**, live feed collection, health, a live KEV search, enrichment of a real CISA KEV entry, the deterministic 30-check qualifier passing from inside the pod, and the cluster deleted at the end.*
 *The long waits (cluster bootstrap, image pulls, the first collection cycle) are time-compressed; every command and output is real.*
+
+## Requirements
+
+- **Durable mode (`serve` in Kubernetes):** a Kubernetes cluster — that's all. Events are stored as `meerkat.zen-mesh.io` `ThreatEvent` / `CollectorRun` custom resources (the CRDs ship with the chart; `kubectl get threatevents` works out of the box). No databases, no operators, no accounts, no hosted service.
+- **Local demo (compose / `go run`):** an honest **in-memory store** — everything works, but events are lost on restart (logged loudly at startup).
+- Redis is **optional** (shared caching across replicas or the opt-in invalidation grant); not contacted unless configured.
 
 ## Quickstart
 
@@ -68,27 +74,36 @@ Exit code 0 only on pass. The receipt is generation-bound (built from the
 committing HEAD) and carries a semantic digest of the operation surface, so a
 stale receipt can never green a new generation.
 
-### 2. Disposable local demo (real server, real database, offline feeds)
+### 2. Disposable local demo (real server, in-memory store, offline feeds)
 
 ```console
-$ docker compose up -d --build        # meerkat + CockroachDB + Redis
+$ docker compose up -d --build        # meerkat only — no databases needed
 $ go run ./cmd qualify --api http://localhost:28080
 … battery against the REAL running deployment …
 $ curl -s http://localhost:28080/health
-$ docker compose down -v
+$ docker compose down
 ```
+
+Outside Kubernetes the demo runs the **in-memory store** (events are lost
+when the container stops — logged loudly at startup); the durable store is
+the CRD store, deployed by the chart inside Kubernetes.
 
 `COLLECTORS_ENABLED=false` (the demo default) serves the API, MCP surface and
 store with **zero outbound feed calls** — fixture-style qualification against
 the real service path. Set `COLLECTORS_ENABLED=true` to run live collection.
 
-### 3. Run against live feeds
+### 3. Run with live feeds
 
-Requires CockroachDB (or PostgreSQL) and Redis:
+**In Kubernetes (durable CRD storage):** install the chart (see below) —
+the deployment collects live feeds by default and stores events as
+`ThreatEvent` resources.
+
+**Outside Kubernetes (local `serve`, live feeds):** no in-cluster identity
+means the honest **in-memory store** (events are lost on restart — logged
+loudly at startup):
 
 ```bash
-export CRDB_DSN=postgresql://root@localhost:26257/defaultdb?sslmode=disable
-export REDIS_URL=localhost:6379
+export COLLECTORS_ENABLED=true
 export LISTEN_ADDR=127.0.0.1:8080            # bind loopback by default; see Security
 export METRICS_LISTEN_ADDR=127.0.0.1:9090
 # optional, higher feed rate limits:
@@ -148,8 +163,7 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 
 | Variable | Default | Description |
 |---|---|---|
-| `CRDB_DSN` | — (required) | CockroachDB/PostgreSQL connection string |
-| `REDIS_URL` | `localhost:6379` | Redis address |
+| `REDIS_URL` | — (empty = disabled) | Optional Redis address (shared caching / the opt-in invalidation grant); never contacted when unset |
 | `REDIS_PASSWORD` | — | Redis password (optional) |
 | `LISTEN_ADDR` | `:8080` | HTTP API + MCP listen address (set `127.0.0.1:8080` locally) |
 | `METRICS_LISTEN_ADDR` | `:9090` | Prometheus metrics listen address |

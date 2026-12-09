@@ -18,6 +18,7 @@ spec:
         app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
         app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
+      serviceAccountName: {{ include "zen-meerkat.fullname" . }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -43,6 +44,21 @@ spec:
               value: ":8080"
             - name: METRICS_LISTEN_ADDR
               value: ":9090"
+            {{- if .Values.config.pollIntervalHours }}
+            - name: POLL_INTERVAL_HOURS
+              value: {{ .Values.config.pollIntervalHours | quote }}
+            {{- end }}
+            - name: COLLECTORS_ENABLED
+              value: {{ .Values.config.collectorsEnabled | quote }}
+            {{- if .Values.config.cacheInvalidationEnabled }}
+            # Opt-in grant: requires REDIS_URL (configured via redis.address
+            # below) AND patterns that carry a literal prefix you own.
+            - name: CACHE_INVALIDATION_ENABLED
+              value: "true"
+            - name: CACHE_INVALIDATION_PATTERNS
+              value: {{ join "," .Values.config.cacheInvalidationPatterns | quote }}
+            {{- end }}
+            {{- if .Values.redis.address }}
             - name: REDIS_URL
               value: {{ .Values.redis.address | quote }}
             {{- if .Values.redis.existingSecret }}
@@ -52,21 +68,6 @@ spec:
                   name: {{ .Values.redis.existingSecret }}
                   key: {{ .Values.redis.existingSecretKey }}
             {{- end }}
-            - name: CRDB_DSN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.database.existingSecret }}
-                  key: {{ .Values.database.existingSecretKey }}
-            - name: POLL_INTERVAL_HOURS
-              value: {{ .Values.config.pollIntervalHours | quote }}
-            - name: COLLECTORS_ENABLED
-              value: {{ .Values.config.collectorsEnabled | quote }}
-            {{- if .Values.config.cacheInvalidationEnabled }}
-            # Opt-in grant: patterns must carry a literal prefix you own.
-            - name: CACHE_INVALIDATION_ENABLED
-              value: "true"
-            - name: CACHE_INVALIDATION_PATTERNS
-              value: {{ join "," .Values.config.cacheInvalidationPatterns | quote }}
             {{- end }}
             {{- if .Values.config.nvdApiKeySecret }}
             - name: NVD_API_KEY

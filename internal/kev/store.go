@@ -1,3 +1,5 @@
+// Copyright 2026 Zen Mesh. All rights reserved.
+
 package kev
 
 import (
@@ -7,15 +9,16 @@ import (
 	"time"
 
 	"github.com/go-redis/redis/v8"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/observability"
+	"github.com/zenmesh/zen-meerkat/internal/storage"
 )
 
-// Store provides fast KEV (Known Exploited Vulnerabilities) lookups
+// Store provides fast KEV (Known Exploited Vulnerabilities) lookups from
+// the event store (source=CISA_KEV) — no SQL dependency.
 type Store struct {
 	logger      *logging.Logger
-	dbPool      *pgxpool.Pool
+	events      storage.ThreatEventStore
 	redisClient *redis.Client
 	cache       map[string]*KEVRecord // In-memory cache
 	lastLoad    time.Time
@@ -32,11 +35,12 @@ type KEVRecord struct {
 	RequiredAction string    `json:"required_action"`
 }
 
-// NewStore creates a new KEV store
-func NewStore(logger *logging.Logger, dbPool *pgxpool.Pool, redisClient *redis.Client) *Store {
+// NewStore creates a new KEV store reading its catalog from the event
+// store (source=CISA_KEV resources).
+func NewStore(logger *logging.Logger, events storage.ThreatEventStore, redisClient *redis.Client) *Store {
 	return &Store{
 		logger:      logger,
-		dbPool:      dbPool,
+		events:      events,
 		redisClient: redisClient,
 		cache:       make(map[string]*KEVRecord),
 		cacheTTL:    1 * time.Hour, // KEV catalog updates daily
@@ -65,19 +69,11 @@ func (s *Store) IsKEV(ctx context.Context, cveID string) (bool, *KEVRecord) {
 		}
 	}
 
-	// Check database
-	if s.dbPool != nil {
-		// Load cache if stale
-		if time.Since(s.lastLoad) > s.cacheTTL || len(s.cache) == 0 {
-			if err := s.loadFromDatabase(ctx); err != nil {
-				s.logger.Warn(ctx, "Failed to load KEV from database", logging.Op("is_kev"), logging.String("error", err.Error()))
-			}
-		}
+	// Load the catalog if stale, then re-check the in-memory cache
+	s.ensureLoaded(ctx)
 
-		// Check cache again after loading
-		if record, exists := s.cache[cveID]; exists {
-			return true, record
-		}
+	if record, exists := s.cache[cveID]; exists {
+		return true, record
 	}
 
 	return false, nil
@@ -85,14 +81,9 @@ func (s *Store) IsKEV(ctx context.Context, cveID string) (bool, *KEVRecord) {
 
 // BatchIsKEV checks multiple CVEs at once
 func (s *Store) BatchIsKEV(ctx context.Context, cveIDs []string) map[string]*KEVRecord {
-	result := make(map[string]*KEVRecord)
+	s.ensureLoaded(ctx)
 
-	// Load cache if stale
-	if time.Since(s.lastLoad) > s.cacheTTL || len(s.cache) == 0 {
-		if err := s.loadFromDatabase(ctx); err != nil {
-			s.logger.Warn(ctx, "Failed to load KEV from database", logging.Op("is_kev"), logging.String("error", err.Error()))
-		}
-	}
+	result := make(map[string]*KEVRecord)
 
 	// Check each CVE
 	for _, cveID := range cveIDs {
@@ -115,46 +106,36 @@ func (s *Store) BatchIsKEV(ctx context.Context, cveIDs []string) map[string]*KEV
 	return result
 }
 
-// loadFromDatabase loads KEV records from the threat_events table
-func (s *Store) loadFromDatabase(ctx context.Context) error {
-	s.logger.Info(ctx, "Loading KEV catalog from database...", logging.Op("load_kev"))
+// ensureLoaded refreshes the in-memory catalog when stale. A load
+// failure is a Warn (not a Fatal): the service keeps serving with
+// whatever catalog it holds — honest degradation, never fabricated data.
+func (s *Store) ensureLoaded(ctx context.Context) {
+	if time.Since(s.lastLoad) <= s.cacheTTL && len(s.cache) > 0 {
+		return
+	}
+	s.logger.Info(ctx, "Loading KEV catalog from the event store...", logging.Op("load_kev"))
 	start := time.Now()
 
-	query := `
-		SELECT id, title, description, published, raw_data
-		FROM threat_events
-		WHERE is_kev = TRUE AND source = 'CISA_KEV'
-		ORDER BY published DESC
-	`
-
-	rows, err := s.dbPool.Query(ctx, query)
+	events, _, err := s.events.Search(ctx, storage.SearchFilter{
+		Source: "CISA_KEV",
+		Limit:  100000,
+	})
 	if err != nil {
-		return fmt.Errorf("failed to query KEV records: %w", err)
+		s.logger.Warn(ctx, "Failed to load KEV from event store", logging.Op("load_kev"), logging.String("error", err.Error()))
+		return
 	}
-	defer rows.Close()
 
 	newCache := make(map[string]*KEVRecord)
 	count := 0
-
-	for rows.Next() {
-		var cveID, title, description string
-		var published time.Time
-		var rawData []byte
-
-		if err := rows.Scan(&cveID, &title, &description, &published, &rawData); err != nil {
-			s.logger.Warn(ctx, "Failed to scan KEV record", logging.Op("load_kev"), logging.String("error", err.Error()))
-			continue
+	for _, ev := range events {
+		record := KEVRecord{
+			CVE:         ev.ID,
+			Description: ev.Description,
+			DateAdded:   ev.Published,
 		}
-
-		// Parse raw_data JSON for additional fields
-		var record KEVRecord
-		record.CVE = cveID
-		record.Description = description
-		record.DateAdded = published
-
-		if len(rawData) > 0 {
+		if len(ev.RawData) > 0 {
 			var raw map[string]interface{}
-			if err := json.Unmarshal(rawData, &raw); err == nil {
+			if err := json.Unmarshal([]byte(ev.RawData), &raw); err == nil {
 				if vendor, ok := raw["vendor"].(string); ok {
 					record.Vendor = vendor
 				}
@@ -166,31 +147,13 @@ func (s *Store) loadFromDatabase(ctx context.Context) error {
 				}
 			}
 		}
-
-		newCache[cveID] = &record
+		newCache[ev.ID] = &record
 		count++
-
-		// Also cache in Redis
-		if s.redisClient != nil {
-			redisKey := fmt.Sprintf("kev:cve:%s", cveID)
-			recordJSON, _ := json.Marshal(record)
-			s.redisClient.Set(ctx, redisKey, recordJSON, s.cacheTTL)
-		}
 	}
 
+	// Swap atomically; a hostile or truncated result never leaves the
+	// catalog half-loaded.
 	s.cache = newCache
 	s.lastLoad = time.Now()
-	duration := time.Since(start)
-
-	s.logger.Info(ctx, "KEV catalog loaded",
-		logging.Op("load_kev"),
-		logging.Int("count", count),
-		logging.Duration("duration", duration))
-
-	return nil
-}
-
-// GetCacheStats returns cache statistics
-func (s *Store) GetCacheStats() (int, time.Time) {
-	return len(s.cache), s.lastLoad
+	s.logger.Info(ctx, "KEV catalog loaded", logging.Op("load_kev"), logging.Int("count", count), logging.Duration("duration", time.Since(start)))
 }

@@ -38,3 +38,7 @@ func (FixtureStore) RecordCollectorRun(ctx context.Context, collectorName string
 func (FixtureStore) GetCollectorStatus(ctx context.Context) (map[string]interface{}, error) {
 	return map[string]interface{}{}, nil
 }
+
+func (FixtureStore) Store(ctx context.Context, events []*models.ThreatEvent) error {
+	return nil // the fixture store is deliberately stateless
+}

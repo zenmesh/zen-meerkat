@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -10,7 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/observability"
@@ -80,8 +78,10 @@ func (h *Handler) SearchThreatEvents(w http.ResponseWriter, r *http.Request) {
 	var events []*models.ThreatEvent
 	var total int
 	if cve != "" {
+		// The store contract: (nil, nil) is an honest not-found; any real
+		// error is a 500 (never shadowed into an empty 200).
 		event, err := h.store.GetByID(ctx, cve)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if err != nil {
 			h.logger.Error(ctx, "Failed to fetch threat event", err, logging.Op("search_threat_events"))
 			observability.APIRequestsTotal.WithLabelValues(r.Method, "/api/v1/threat-events/search", "500").Inc()
 			http.Error(w, "Internal server error", http.StatusInternalServerError)

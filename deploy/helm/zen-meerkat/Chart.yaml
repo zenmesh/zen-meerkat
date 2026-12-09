@@ -2,8 +2,8 @@ apiVersion: v2
 name: zen-meerkat
 description: Zen Meerkat - threat-intelligence collection and enrichment (NVD, CISA KEV, GitHub advisories, EPSS) with a read-only HTTP API, bounded MCP surface and a deterministic qualifier
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0
+appVersion: "0.2.0"
 # Truthful, public project metadata. No HA/SOC2/production-qualification claim
 # is made: this is a 0.x community project (see RELEASING.md).
 home: https://github.com/zenmesh/zen-meerkat
@@ -27,6 +27,8 @@ annotations:
   # learned this the hard way; versions before the quoting fix are not
   # indexed there).
   artifacthub.io/changes: |
+    - kind: changed
+      description: "Redis is now optional: leave redis.address empty to run with in-process caches only; no Redis is deployed or contacted unless configured."
     - kind: added
       description: "First chart release: threat-intelligence collection from NVD, CISA KEV and GitHub Security Advisories with EPSS enrichment."
     - kind: added

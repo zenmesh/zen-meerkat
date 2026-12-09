@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zenmesh/zen-meerkat/internal/kev"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/observability"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
+	"github.com/zenmesh/zen-meerkat/internal/storage"
 )
 
 // EPSSEnricherInterface defines the interface for EPSS enrichment
@@ -28,7 +28,7 @@ type Service struct {
 	logger       *logging.Logger
 	epssEnricher EPSSEnricherInterface
 	kevStore     KEVStoreInterface
-	dbPool       *pgxpool.Pool
+	events       storage.ThreatEventStore
 	policyEngine *policy.Engine
 }
 
@@ -55,14 +55,14 @@ func NewService(
 	logger *logging.Logger,
 	epssEnricher EPSSEnricherInterface,
 	kevStore KEVStoreInterface,
-	dbPool *pgxpool.Pool,
+	events storage.ThreatEventStore,
 	policyEngine *policy.Engine,
 ) *Service {
 	return &Service{
 		logger:       logger,
 		epssEnricher: epssEnricher,
 		kevStore:     kevStore,
-		dbPool:       dbPool,
+		events:       events,
 		policyEngine: policyEngine,
 	}
 }
@@ -89,7 +89,7 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 	kevRecords := s.kevStore.BatchIsKEV(ctx, cveIDs)
 
 	// Get metadata from database
-	metadataMap, err := s.getMetadataFromDB(ctx, cveIDs)
+	metadataMap, err := s.getMetadataFromStore(ctx, cveIDs)
 	if err != nil {
 		observability.EnrichmentErrorsTotal.WithLabelValues("metadata_query").Inc()
 		s.logger.Warn(ctx, "Failed to get metadata from database", logging.Op("enrich_cves"), logging.String("error", err.Error()))
@@ -176,47 +176,31 @@ type cveMetadata struct {
 	Updated     time.Time
 }
 
-// getMetadataFromDB retrieves CVE metadata from threat_events table
-func (s *Service) getMetadataFromDB(ctx context.Context, cveIDs []string) (map[string]*cveMetadata, error) {
-	if len(cveIDs) == 0 || s.dbPool == nil {
+// getMetadataFromStore retrieves stored CVE metadata by id (the events
+// store is the contract; a missing id contributes no metadata).
+func (s *Service) getMetadataFromStore(ctx context.Context, cveIDs []string) (map[string]*cveMetadata, error) {
+	if len(cveIDs) == 0 || s.events == nil {
 		return nil, nil
 	}
 
-	// Build query with IN clause
-	query := `
-		SELECT id, cvss, severity, title, description, "references", published, updated
-		FROM threat_events
-		WHERE id = ANY($1)
-	`
-
-	rows, err := s.dbPool.Query(ctx, query, cveIDs)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query metadata: %w", err)
-	}
-	defer rows.Close()
-
 	metadata := make(map[string]*cveMetadata)
-	for rows.Next() {
-		var cveID, severity, title, description string
-		var cvss float64
-		var references []string
-		var published, updated time.Time
-
-		if err := rows.Scan(&cveID, &cvss, &severity, &title, &description, &references, &published, &updated); err != nil {
-			s.logger.Warn(ctx, "Failed to scan metadata", logging.Op("get_metadata"), logging.String("error", err.Error()))
+	for _, cveID := range cveIDs {
+		ev, err := s.events.GetByID(ctx, cveID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to query metadata: %w", err)
+		}
+		if ev == nil {
 			continue
 		}
-
 		metadata[cveID] = &cveMetadata{
-			CVSS:        cvss,
-			Severity:    severity,
-			Title:       title,
-			Description: description,
-			References:  references,
-			Published:   published,
-			Updated:     updated,
+			CVSS:        ev.CVSS,
+			Severity:    ev.Severity,
+			Title:       ev.Title,
+			Description: ev.Description,
+			References:  ev.References,
+			Published:   ev.Published,
+			Updated:     ev.Updated,
 		}
 	}
-
 	return metadata, nil
 }

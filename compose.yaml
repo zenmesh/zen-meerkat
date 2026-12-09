@@ -13,58 +13,23 @@
 # surface, store and qualifier run for real; no feed is contacted. Set
 # COLLECTORS_ENABLED=true (and NVD_API_KEY/GITHUB_TOKEN if you have them)
 # to run live collection instead.
+#
+# STORAGE: this compose demo runs the IN-MEMORY store (no Kubernetes
+# outside a cluster to host the CRD store) — events are lost when the
+# container stops. For the durable CRD store, deploy the chart into
+# Kubernetes (see the README kind demo).
 name: zen-meerkat-demo
 
 services:
-  cockroach:
-    image: cockroachdb/cockroach:v25.4.12
-    # plain `start` + explicit init (single-node wrapper binds loopback
-    # only, which cannot be reached cross-container in the compose network).
-    command: start --insecure --listen-addr=0.0.0.0:26257 --http-addr=0.0.0.0:8081 --join=cockroach
-    healthcheck:
-      # TCP probe: SQL accepts connections only AFTER `cockroach init`
-      # (which depends on this healthcheck) — a SQL probe here deadlocks.
-      test: ["CMD", "/bin/bash", "-c", "</dev/tcp/localhost/26257"]
-      interval: 3s
-      timeout: 5s
-      retries: 40
-    volumes:
-      - crdb-demo:/cockroach/cockroach-data
-
-  cockroach-init:
-    image: cockroachdb/cockroach:v25.4.12
-    depends_on:
-      cockroach:
-        condition: service_healthy
-    # Idempotent: a re-run against an already-initialized volume is a
-    # success, not a failure (compose up after compose down keeps volumes
-    # by default). entrypoint override: the image's ENTRYPOINT is the
-    # cockroach binary itself.
-    entrypoint: /bin/sh
-    command: -c "OUT=$$(cockroach init --insecure --host=cockroach:26257 2>&1); echo \"$$OUT\"; echo \"$$OUT\" | grep -qE 'already been initialized|successfully initialized' && exit 0 || exit 1"
-    restart: "no"
-
-  redis:
-    image: redis:7.4-alpine
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      timeout: 5s
-      retries: 20
-
   meerkat:
     build:
       context: .
       args:
         VCS_REVISION: "demo-local-build"
-    depends_on:
-      cockroach-init:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
     environment:
-      CRDB_DSN: postgresql://root@cockroach:26257/defaultdb?sslmode=disable
-      REDIS_URL: redis:6379
+      # No CRDB_DSN: memory mode (no external databases; events are lost
+      # when the container stops — the durable store is the CRD store in
+      # Kubernetes). REDIS_URL intentionally unset: Redis is optional.
       LISTEN_ADDR: ":8080"
       METRICS_LISTEN_ADDR: ":9090"
       COLLECTORS_ENABLED: "false"
@@ -75,5 +40,3 @@ services:
       - "127.0.0.1:28080:8080"
       - "127.0.0.1:29090:9090"
 
-volumes:
-  crdb-demo:

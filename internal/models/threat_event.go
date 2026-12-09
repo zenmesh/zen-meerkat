@@ -79,3 +79,14 @@ type HealthStatus struct {
 	EventCount int64     `json:"event_count"`
 	Timestamp  time.Time `json:"timestamp"`
 }
+
+// CollectorRun is one collection-cycle receipt (per-collector row).
+type CollectorRun struct {
+	CollectorName   string    `json:"collector_name"`
+	Status          string    `json:"status"`
+	EventsCollected int       `json:"events_collected"`
+	EventsStored    int       `json:"events_stored"`
+	DurationMs      int       `json:"duration_ms"`
+	ErrorMessage    string    `json:"error_message,omitempty"`
+	Timestamp       time.Time `json:"timestamp"`
+}

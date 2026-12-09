@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/zenmesh/zen-meerkat/internal/kev"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
+	"github.com/zenmesh/zen-meerkat/internal/storage"
 )
 
 // mockEPSSEnricher is a mock implementation of EPSSEnricher for testing
@@ -39,10 +39,10 @@ func TestNewService(t *testing.T) {
 	logger := logging.NewLogger("test")
 	epssEnricher := &mockEPSSEnricher{}
 	kevStore := &mockKEVStore{}
-	var dbPool *pgxpool.Pool // nil for unit tests
+	var events storage.ThreatEventStore // nil for unit tests
 	policyEngine := policy.NewEngine(logger)
 
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 
 	if service == nil {
 		t.Fatal("NewService returned nil")
@@ -69,10 +69,10 @@ func TestService_EnrichCVEs_EmptyList(t *testing.T) {
 	logger := logging.NewLogger("test")
 	epssEnricher := &mockEPSSEnricher{}
 	kevStore := &mockKEVStore{}
-	var dbPool *pgxpool.Pool
+	var events storage.ThreatEventStore // nil for unit tests
 	policyEngine := policy.NewEngine(logger)
 
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	enriched, notFound, err := service.EnrichCVEs(ctx, []string{})
@@ -125,8 +125,8 @@ func TestService_EnrichCVEs_Success(t *testing.T) {
 		},
 	}
 
-	var dbPool *pgxpool.Pool // nil - no DB metadata for this test
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	var events storage.ThreatEventStore // nil — no stored metadata for this test
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	cveIDs := []string{"CVE-2024-1234", "CVE-2024-5678"}
@@ -194,8 +194,8 @@ func TestService_EnrichCVEs_EPSSError(t *testing.T) {
 	}
 
 	kevStore := &mockKEVStore{}
-	var dbPool *pgxpool.Pool
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	var events storage.ThreatEventStore // nil for unit tests
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	cveIDs := []string{"CVE-2024-1234"}
@@ -229,8 +229,8 @@ func TestService_EnrichCVEs_NoData(t *testing.T) {
 		},
 	}
 
-	var dbPool *pgxpool.Pool
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	var events storage.ThreatEventStore // nil for unit tests
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	cveIDs := []string{"CVE-2024-9999"}
@@ -279,8 +279,8 @@ func TestService_EnrichCVEs_KEVUpgradesSeverity(t *testing.T) {
 		},
 	}
 
-	var dbPool *pgxpool.Pool
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	var events storage.ThreatEventStore // nil for unit tests
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	// This test would need DB metadata to set severity, but we can test the KEV upgrade logic
@@ -330,8 +330,8 @@ func TestService_EnrichCVEs_RiskScoreCalculation(t *testing.T) {
 	}
 
 	kevStore := &mockKEVStore{}
-	var dbPool *pgxpool.Pool
-	service := NewService(logger, epssEnricher, kevStore, dbPool, policyEngine)
+	var events storage.ThreatEventStore // nil for unit tests
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
 	ctx := context.Background()
 
 	cveIDs := []string{"CVE-2024-1234"}

@@ -14,7 +14,7 @@ image:
   # has a published image. The release workflow rebinds BOTH `tag` and
   # `digest` at package time; when `digest` is set it wins over `tag` —
   # installs are digest-pinned to exactly the released, signed image.
-  tag: "0.1.0"
+  tag: "0.1.1"
   digest: ""
   pullPolicy: IfNotPresent
 
@@ -28,33 +28,35 @@ service:
   port: 8080
   metricsPort: 9090
 
-# External state: Meerkat requires an existing CockroachDB/PostgreSQL and
-# Redis. The chart does NOT bundle databases — point it at yours and keep
-# the DSN in your own Secret (credentials are referenced, never rendered).
-database:
-  # Name of an existing Secret with the connection string.
-  existingSecret: zen-meerkat-db
-  existingSecretKey: CRDB_DSN
-redis:
-  address: "redis:6379"
-  # Optional password: referenced from an existing Secret (never rendered).
-  existingSecret: ""
-  existingSecretKey: REDIS_PASSWORD
-
-# Collection cadence and feed credentials.
 config:
   pollIntervalHours: 1
   collectorsEnabled: true
-  # Optional higher feed rate limits — reference from an existing Secret.
+  # Optional higher feed rate limits — referenced from an existing Secret.
   nvdApiKeySecret: ""
   nvdApiKeySecretKey: NVD_API_KEY
   githubTokenSecret: ""
   githubTokenSecretKey: GITHUB_TOKEN
   # Cache-invalidation grant: DISABLED by default — the service deletes
-  # NOTHING on the configured Redis. To enable, list explicit glob patterns
-  # with a literal prefix you own (see README "Cache invalidation").
+  # NOTHING on any Redis. Enabling requires BOTH an explicit pattern
+  # allowlist you own AND redis.address below (a grant with no Redis is
+  # refused at startup).
   cacheInvalidationEnabled: false
   cacheInvalidationPatterns: []
+
+# Redis is OPTIONAL. Leave `address` empty to run with in-process caches
+# only — no Redis is deployed or contacted. Set `address` (e.g.
+# "redis:6379") for shared caching across replicas or for the opt-in
+# cache-invalidation grant.
+redis:
+  address: ""
+  # Optional password: referenced from an existing Secret (never rendered).
+  existingSecret: ""
+  existingSecretKey: REDIS_PASSWORD
+
+# STORAGE LAW: durable state lives as meerkat.zen-mesh.io ThreatEvent /
+# CollectorRun custom resources (the CRDs ship with this chart). There is
+# NO external database — Postgres/CockroachDB and Redis are not used.
+# (REDIS_URL may still be set for the opt-in cache-invalidation grant.)
 
 resources:
   requests:

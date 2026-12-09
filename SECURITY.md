@@ -30,12 +30,10 @@ business days and a coordinated fix timeline before any public disclosure.
   shell/URL/SQL shapes.
 - **SQL access is fully parameterized** ($n placeholders only; LIKE
   wildcards in search terms are escaped — a term is DATA, not syntax).
-- **Redis is read/write-scoped**: cache invalidation is disabled by
-  default and, when enabled, deletes only keys under an explicitly
-  configured pattern allowlist (bounded per cycle, rate-limited per
-  pattern). Enabling a grant against a Redis shared with other
-  applications is an operator decision — the allowlist must name
-  namespaces you own.
+- **Redis is optional and read/write-scoped**: unconfigured by default
+  (never contacted). When configured, cache invalidation deletes only keys
+  under an explicit pattern allowlist (bounded per cycle, rate-limited per
+  pattern) — the allowlist must name namespaces you own.
 - **The compose demo binds published ports to 127.0.0.1 only**; the
   Kubernetes reference keeps the Service ClusterIP-internal.
 

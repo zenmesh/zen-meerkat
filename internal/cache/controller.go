@@ -99,9 +99,15 @@ type Controller struct {
 
 // NewController validates the config (fail-closed) and builds the
 // controller. An error here is a startup error, not a runtime hazard.
+// A grant (Enabled) requires an actual Redis client: an invalidation
+// grant without a configured Redis is a configuration contradiction,
+// refused at construction.
 func NewController(logger *logging.Logger, redisClient *redis.Client, config Config) (*Controller, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
+	}
+	if config.Enabled && redisClient == nil {
+		return nil, fmt.Errorf("cache: invalidation grant requires a configured Redis (REDIS_URL) — refusing a grant with no store")
 	}
 	if config.MaxDeletesPerRun <= 0 {
 		config.MaxDeletesPerRun = DefaultMaxDeletesPerRun
