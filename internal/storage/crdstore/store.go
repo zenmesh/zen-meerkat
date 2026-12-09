@@ -388,12 +388,14 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 		return nil, err
 	}
 	sort.Slice(runs.Items, func(i, j int) bool {
-		return runs.Items[i].CreationTimestamp.Time.After(runs.Items[j].CreationTimestamp.Time)
+		a, b := runs.Items[i].CreationTimestamp.Time, runs.Items[j].CreationTimestamp.Time
+		return a.After(b)
 	})
-	cutoff := time.Now().Add(-24 * time.Hour)
+	cutoff := metav1.NewTime(time.Now().Add(-24 * time.Hour))
+	_ = cutoff
 	runRows := make([]map[string]interface{}, 0, len(runs.Items))
 	for _, r := range runs.Items {
-		if r.CreationTimestamp.Time.Before(cutoff) {
+		if r.CreationTimestamp.Before(&cutoff) {
 			continue
 		}
 		runRows = append(runRows, map[string]interface{}{
@@ -411,10 +413,10 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 	if err != nil {
 		return nil, err
 	}
-	cutoff = time.Now().Add(-24 * time.Hour)
+	cutoff = metav1.NewTime(time.Now().Add(-24 * time.Hour))
 	severityCounts := make(map[string]int64)
 	for _, cr := range events {
-		if cr.CreationTimestamp.Time.Before(cutoff) {
+		if cr.CreationTimestamp.Before(&cutoff) {
 			continue
 		}
 		severityCounts[cr.Spec.Severity]++
