@@ -7,9 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Pre-release engineering through the OSS-readiness program. No version has
-been published yet; the sections below summarize the state the first
-release will carry.
+### Changed
+- **Storage**: durable state now persists as Kubernetes custom resources
+  (`meerkat.zen-mesh.io/v1alpha1` ThreatEvent / CollectorRun); SQL/Postgres
+  storage is retired. Outside Kubernetes the service runs an honest
+  in-memory store (events lost on restart, logged loudly).
+- **Dependencies**: `golang.org/x/net` bumped through 0.57.0 → 0.60.0 →
+  0.62.0 (GO-2026-6617 HPACK encoder race; CVE-2026-78661 HTML DoS, HIGH,
+  reachable via the HTTP client's HTML parsing path).
+- **Documentation**: AUTHORITY.md rewritten as a public scope/authority
+  document; internal program vocabulary removed from public surfaces.
+
+### Security
+- Post-launch dependency bumps above were driven by the CI security gates
+  (govulncheck + trivy).
+
+## [0.1.0] — 2026-12-08
+
+First public release.
 
 ### Added
 - Threat-intelligence collection: NVD 2.0, CISA KEV, GitHub Security
@@ -36,5 +51,5 @@ release will carry.
   the configured Redis), demo ports loopback-bound, request/response
   bounds everywhere, parameterized SQL with escaped terms.
 - Contract compatibility of the qualification receipt proven by an
-  offline differential harness against the Zen Mesh shared envelope
-  (refusal parity, canonical digest/bytes equality, migration parity).
+  offline differential harness (refusal parity, canonical digest/bytes
+  equality, migration parity).

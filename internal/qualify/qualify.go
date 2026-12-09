@@ -46,7 +46,7 @@ type Operation struct {
 	CLI     string `json:"cli,omitempty"`
 }
 
-// Operations is the canonical operation registry (Program 1 pattern): one
+// Operations is the canonical operation registry (single-table law): one
 // table driving API/MCP/CLI mapping and the semantic digest. Additions are
 // conscious; the digest changes when the surface changes.
 var Operations = []Operation{
@@ -56,7 +56,7 @@ var Operations = []Operation{
 	{Name: "threat_events.get", Method: "GET", Path: "/api/v1/threat-events/{id}", Mutable: false, MCPTool: "threat_event_get", CLI: "meerkat event ID"},
 	{Name: "collectors.status", Method: "GET", Path: "/api/v1/collectors/status", Mutable: false, MCPTool: "", CLI: "-"},
 	// Product-owned mutations of MEERKAT'S OWN STORE (collection/enrichment
-	// are ingest operations, not estate effects). They remain HTTP/API-only
+	// are ingest operations, not external effects). They remain HTTP/API-only
 	// in this slice: MCP stays read-only until demand is proven.
 	{Name: "collectors.run", Method: "POST", Path: "/api/v1/collectors/run", Mutable: true, MCPTool: "", CLI: "-"},
 	{Name: "enrich.cves", Method: "POST", Path: "/api/v1/enrich/cves", Mutable: true, MCPTool: "", CLI: "-"},

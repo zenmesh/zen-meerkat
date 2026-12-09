@@ -34,7 +34,7 @@ func goMod(t *testing.T) string {
 	return string(b)
 }
 
-// LAW 1: the module path is the estate-canonical zenmesh path — no
+// LAW 1: the module path is the canonical zenmesh path — no
 // historical kube-zen or other legacy module identities.
 func TestModulePathIsCanonical(t *testing.T) {
 	s := goMod(t)
