@@ -41,6 +41,9 @@ unit-tested as the state vocabulary; resolving per-feed rows into these
 states on the API is on the roadmap — today a feed failure surfaces as run
 status and metrics, not as a per-feed state field.
 
+![zen-meerkat demo — real terminal recording against a live stack: health check, live KEV search, EPSS/KEV enrichment of a real CISA KEV, and the 30-check qualifier passing against the running deployment](docs/assets/zen-meerkat-demo.gif)
+*Real terminal recording (~40s): a disposable compose stack (CockroachDB, Redis) collecting **real feed data** — NVD, CISA KEV, GitHub Security Advisories, EPSS — with typed commands and live outputs: health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing against the running deployment.*
+
 ## Quickstart
 
 ### 1. Zero-dependency fixture qualification (30 seconds)
