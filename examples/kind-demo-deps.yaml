@@ -1,0 +1,94 @@
+# zen-meerkat — disposable kind-demo dependencies.
+#
+# Meerkat requires an existing CockroachDB/PostgreSQL and Redis (the chart
+# does not bundle databases). This file provisions lightweight throwaway
+# instances for the README demo on a kind cluster:
+#
+#   kind create cluster --name meerkat-demo
+#   kubectl create namespace meerkat-demo
+#   kubectl -n meerkat-demo apply -f examples/kind-demo-deps.yaml
+#   kubectl -n meerkat-demo create secret generic meerkat-db \
+#     --from-literal=CRDB_DSN="postgresql://postgres@postgres:5432/postgres?sslmode=disable"
+#   helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
+#     --version 0.1.0 -n meerkat-demo \
+#     --set database.existingSecret=meerkat-db \
+#     --set redis.address="redis:6379"
+#
+# DEMO/TRAINING USE ONLY: auth-method=trust and no persistence are
+# deliberate throwaway settings — do not run this file against production.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/component: demo-database
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+        app.kubernetes.io/component: demo-database
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_HOST_AUTH_METHOD
+              value: trust
+          ports:
+            - containerPort: 5432
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/component: demo-cache
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/component: demo-cache
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          ports:
+            - containerPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+spec:
+  selector:
+    app.kubernetes.io/name: redis
+  ports:
+    - port: 6379
+      targetPort: 6379
