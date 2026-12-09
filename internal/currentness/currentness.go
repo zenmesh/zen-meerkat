@@ -1,6 +1,6 @@
 // Copyright 2026 Zen Mesh. All rights reserved.
 
-// Package currentness: the FEED CURRENTNESS LAW (H262 item 18). Threat
+// Package currentness: the FEED CURRENTNESS LAW. Threat
 // intelligence is freshness-sensitive; every feed resolves to exactly one
 // honest state and no surface may present stale data as current.
 package currentness
