@@ -12,7 +12,7 @@
    "consequence_class": "READ_ONLY",
    "description": "GET /health",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "IDEMPOTENT",
@@ -29,7 +29,7 @@
     "mcp": true,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "",
    "version": "1"
   },
@@ -42,7 +42,7 @@
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "IDEMPOTENT",
@@ -59,7 +59,7 @@
     "mcp": true,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "list",
    "version": "1"
   },
@@ -72,7 +72,7 @@
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events/search",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "IDEMPOTENT",
@@ -89,7 +89,7 @@
     "mcp": true,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "search",
    "version": "1"
   },
@@ -102,7 +102,7 @@
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events/{id}",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "IDEMPOTENT",
@@ -119,7 +119,7 @@
     "mcp": true,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "get",
    "version": "1"
   },
@@ -132,7 +132,7 @@
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/collectors/status",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "IDEMPOTENT",
@@ -149,7 +149,7 @@
     "mcp": false,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "status",
    "version": "1"
   },
@@ -162,7 +162,7 @@
    "consequence_class": "REVERSIBLE_MUTATION",
    "description": "POST /api/v1/collectors/run",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "NON_IDEMPOTENT",
@@ -179,7 +179,7 @@
     "mcp": false,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "run",
    "version": "1"
   },
@@ -192,7 +192,7 @@
    "consequence_class": "REVERSIBLE_MUTATION",
    "description": "POST /api/v1/enrich/cves",
    "destructive_ceremony": {
-    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+    "law": "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
     "required": false
    },
    "idempotency": "NON_IDEMPOTENT",
@@ -209,18 +209,18 @@
     "mcp": false,
     "ui": false
    },
-   "tenancy": "estate-level threat intelligence (singleton service; no tenant dimension)",
+   "tenancy": "deployment-wide threat intelligence (singleton service; no tenant dimension)",
    "verb": "cves",
    "version": "1"
   }
  ],
  "operations_total": 7,
- "owner": "scout (quality ownership per the 2026-10-05 mega-tranche; product lane: meerkat)",
+ "owner": "zen-meerkat maintainers",
  "product": "zen-meerkat",
  "registry_digest": "sha256:a4459a939ee138188c2f48f2bc029550c0a9e35d71c62a44a382bffec0884002",
  "registry_law": "one table drives the API mux, the MCP tool table, the CLI verbs and the semantic digest; MCP stays read-only until demand is proven (recorded law); mutating ops touch ONLY meerkat's own store",
  "schema": "meerkat/operation-registry/v1",
  "schema_id": "zenmesh/meerkat-operation-registry/v1",
- "source_law": "zen-mgmt/registries/architecture/four-surface-parity-law.yaml + internal/qualify (Program 1 pattern)",
- "surface_note": "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; the internal dashboards product does not substitute); declarative does not exist — never invented"
+ "source_law": "internal/qualify operation table (single source of truth for all four surfaces)",
+ "surface_note": "ui is applicable-and-DEFERRED (see AUTHORITY.md: threat-event semantics are Meerkat-owned operator semantics — the next product slice on the same API; the read API already serves external dashboards); declarative does not exist — never invented"
 }

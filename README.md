@@ -265,7 +265,7 @@ live-cluster evidence and is never presented as such.
   proxy in front and bind loopback (`LISTEN_ADDR=127.0.0.1:8080`).
 - `POST /api/v1/collectors/run` and `/api/v1/enrich/cves` are
   mutation-shaped endpoints (collection/enrichment of Meerkat's OWN store —
-  never estate effects); they are unauthenticated like the rest of the API.
+  never external effects); they are unauthenticated like the rest of the API.
 - Secrets (`NVD_API_KEY`, `GITHUB_TOKEN`, `REDIS_PASSWORD`) are read from the
   environment; nothing is logged at any level. In Zen-managed profiles,
   credentials live in governed secrets custody — this standalone profile uses
@@ -275,9 +275,9 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Pre-release**: no version has been published yet; CI hardening and
-  public distribution land with the first tagged release. Licensed
-  [Apache-2.0](LICENSE).
+- **Pre-release (0.1.x)**: the first release, 0.1.0, is published; expect
+  API and storage changes between 0.x releases (see
+  [CHANGELOG.md](CHANGELOG.md)). Licensed [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the
   exposure is roadmap — see above).
 - **Search pagination is windowed**: results and `total` are bounded by

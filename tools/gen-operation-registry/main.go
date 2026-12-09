@@ -28,7 +28,7 @@ func main() {
 		}
 		cls := "READ_ONLY"
 		if o.Mutable {
-			cls = "REVERSIBLE_MUTATION" // re-ingest recomputes meerkat's OWN store; no estate effects, no irreversible ops
+			cls = "REVERSIBLE_MUTATION" // re-ingest recomputes meerkat's OWN store; no external effects, no irreversible ops
 		}
 		idem := "IDEMPOTENT"
 		if o.Mutable {
@@ -46,12 +46,12 @@ func main() {
 			"description":       fmt.Sprintf("%s %s", o.Method, o.Path),
 			"consequence_class": cls,
 			"permission":        "in-cluster service trust (no per-call auth in this slice); mutating ops are API-only and HTTP-verb-bounded",
-			"tenancy":           "estate-level threat intelligence (singleton service; no tenant dimension)",
+			"tenancy":           "deployment-wide threat intelligence (singleton service; no tenant dimension)",
 			"idempotency":       idem,
 			"occ":               "not carried in this slice — no external authority binding; qualify.OperationDigest binds the surface identity instead",
 			"destructive_ceremony": map[string]any{
 				"required": false,
-				"law":      "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never estate effects (AUTHORITY.md)",
+				"law":      "no irreversible operations exist; collection/enrichment are ingest of meerkat's own store, never external effects (AUTHORITY.md)",
 			},
 			"surface_availability": surfaces,
 			"api_binding":          map[string]string{"method": o.Method, "route": o.Path},
@@ -64,14 +64,14 @@ func main() {
 		"schema":           "meerkat/operation-registry/v1",
 		"schema_id":        "zenmesh/meerkat-operation-registry/v1",
 		"product":          "zen-meerkat",
-		"owner":            "scout (quality ownership per the 2026-10-05 mega-tranche; product lane: meerkat)",
+		"owner":            "zen-meerkat maintainers",
 		"generated":        true,
 		"generator":        "tools/gen-operation-registry (engine-emitted from internal/qualify.Operations — never hand-typed)",
 		"generation":       qualify.Generation(),
 		"registry_digest":  qualify.OperationDigest(),
 		"registry_law":     "one table drives the API mux, the MCP tool table, the CLI verbs and the semantic digest; MCP stays read-only until demand is proven (recorded law); mutating ops touch ONLY meerkat's own store",
-		"surface_note":     "ui is applicable-and-DEFERRED (AUTHORITY.md decision recorded at d30c03c: threat-event semantics ARE Meerkat-owned operator semantics — the next product slice on the same API; Mon dashboards do not substitute); declarative does not exist — never invented",
-		"source_law":       "zen-mgmt/registries/architecture/four-surface-parity-law.yaml + internal/qualify (Program 1 pattern)",
+		"surface_note":     "ui is applicable-and-DEFERRED (see AUTHORITY.md: threat-event semantics are Meerkat-owned operator semantics — the next product slice on the same API; the read API already serves external dashboards); declarative does not exist — never invented",
+		"source_law":       "internal/qualify operation table (single source of truth for all four surfaces)",
 		"operations_total": len(ops),
 		"operations":       ops,
 	}

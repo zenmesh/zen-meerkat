@@ -2,9 +2,9 @@
 
 // Package v1alpha1 defines the zen-meerkat Kubernetes storage API.
 //
-// STORAGE LAW (owner directive 2026-12-09): durable state is stored as
-// Kubernetes custom resources — the estate's CRD-state pattern (zen-lock
-// precedent) — not as rows in an external database. Threat events are
+// STORAGE LAW: durable state is stored as Kubernetes custom resources
+// (the project's durable CRD persistence precedent) — not as rows in an
+// external database. Threat events are
 // `ThreatEvent` resources; collection runs are `CollectorRun` receipts.
 // Deduplication is idempotent upsert by resource name (the event ID).
 package v1alpha1

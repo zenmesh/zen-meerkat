@@ -1,9 +1,9 @@
 // Copyright 2026 Zen Mesh. All rights reserved.
 
-// Package crdstore: the CRD-backed ThreatEventStore (STORAGE LAW,
-// owner directive 2026-12-09): durable state lives as Kubernetes custom
-// resources (meerkat.zen-mesh.io/v1alpha1 ThreatEvent / CollectorRun) —
-// the estate's CRD-state pattern — not as rows in an external database.
+// Package crdstore: the CRD-backed ThreatEventStore (STORAGE LAW):
+// durable state lives as Kubernetes custom resources
+// (meerkat.zen-mesh.io/v1alpha1 ThreatEvent / CollectorRun) — not as rows
+// in an external database.
 //
 // Deduplication is an idempotent upsert by resource name (the DNS-safe
 // slug of the event ID). Queries ride label selectors (severity, source,
