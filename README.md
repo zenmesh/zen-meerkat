@@ -41,8 +41,8 @@ unit-tested as the state vocabulary; resolving per-feed rows into these
 states on the API is on the roadmap — today a feed failure surfaces as run
 status and metrics, not as a per-feed state field.
 
-![zen-meerkat demo — real terminal recording on a disposable kind cluster: the released 0.1.0 chart installed anonymously from the OCI registry, pods rolling out, live feed collection, health and KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
-*Real terminal recording: a disposable kind cluster with the chart installed from source — the **released chart's CRDs and RBAC**, live feed collection, health, a live KEV search, enrichment of a real CISA KEV entry, the deterministic 30-check qualifier passing from inside the pod, and the cluster deleted at the end.*
+![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
+*Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing from inside the pod.*
 *The long waits (cluster bootstrap, image pulls, the first collection cycle) are time-compressed; every command and output is real.*
 
 ## Requirements
