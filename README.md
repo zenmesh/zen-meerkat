@@ -41,8 +41,9 @@ unit-tested as the state vocabulary; resolving per-feed rows into these
 states on the API is on the roadmap — today a feed failure surfaces as run
 status and metrics, not as a per-feed state field.
 
-![zen-meerkat demo — real terminal recording against a live stack: health check, live KEV search, EPSS/KEV enrichment of a real CISA KEV, and the 30-check qualifier passing against the running deployment](docs/assets/zen-meerkat-demo.gif)
-*Real terminal recording (~40s): a disposable compose stack (CockroachDB, Redis) collecting **real feed data** — NVD, CISA KEV, GitHub Security Advisories, EPSS — with typed commands and live outputs: health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing against the running deployment.*
+![zen-meerkat demo — real terminal recording on a disposable kind cluster: the released 0.1.0 chart installed anonymously from the OCI registry, pods rolling out, live feed collection, health and KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
+*Real terminal recording (~54s): a disposable kind cluster, the **released 0.1.0 chart installed anonymously** from `oci://ghcr.io/zenmesh/charts/zen-meerkat` (digest-pinned image pulled from GHCR), collecting **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) — with typed commands and live outputs: the chart's Kubernetes resources, migrations, health, a live KEV search, enrichment of a real CISA KEV entry, the deterministic 30-check qualifier passing from inside the pod, and the cluster deleted at the end.*
+*The long waits (cluster bootstrap, image pulls, the first collection cycle) are time-compressed; every command and output is real.*
 
 ## Quickstart
 
