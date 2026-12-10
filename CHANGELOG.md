@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-10
+
 ### Changed
 - **Storage**: durable state now persists as Kubernetes custom resources
   (`meerkat.zen-mesh.io/v1alpha1` ThreatEvent / CollectorRun); SQL/Postgres
   storage is retired. Outside Kubernetes the service runs an honest
-  in-memory store (events lost on restart, logged loudly).
+  in-memory store (events lost on restart, logged loudly). The chart
+  installs the CRDs and least-privilege RBAC — no external database.
+- **Redis is optional**: without `REDIS_URL` it is never contacted (in-process
+  caches only); it remains available for shared caching across replicas and
+  the opt-in invalidation grant.
+- **Search**: `total` is the honest global matched-count for the filter; the
+  returned page is the `limit+offset` window of the match set (both stores).
 - **Dependencies**: `golang.org/x/net` bumped through 0.57.0 → 0.60.0 →
   0.62.0 (GO-2026-6617 HPACK encoder race; CVE-2026-78661 HTML DoS, HIGH,
   reachable via the HTTP client's HTML parsing path).
@@ -19,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   document; internal program vocabulary removed from public surfaces.
 
 ### Security
-- Post-launch dependency bumps above were driven by the CI security gates
+- Dependency bumps above were driven by the CI security gates
   (govulncheck + trivy).
 
 ## [0.1.0] — 2026-12-08

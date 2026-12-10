@@ -5,15 +5,14 @@ security intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches
 it with EPSS exploit-probability scores, normalizes it into deduplicated threat
 events, and serves them over a read-only HTTP API and a bounded MCP surface.
 
-**Status: pre-release (Apache-2.0).** The code is real and tested
+**Status: 0.2.0, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 30-check battery, adversarial injection probes,
-contract-differential receipt law, live-feed-tested ingestion). The
-repository is preparing for public distribution; behavior should be
-treated as under qualification until the first tagged release. See
-[LIMITATIONS](#limitations-and-honest-scope) before relying on it.
+contract-differential receipt law, live-feed-tested ingestion). Verify the
+qualifier receipt of the release you pull before relying on it — see
+[LIMITATIONS](#limitations-and-honest-scope) first.
 
-zen-meerkat is developed as part of [Zen Mesh](https://zen-mesh.io) and is being
-prepared for an independent OSS release. It reports **facts and observations**
+zen-meerkat is developed as part of [Zen Mesh](https://zen-mesh.io) and ships
+as an independent OSS component. It reports **facts and observations**
 about vulnerabilities — it is deliberately **not** a vulnerability-policy or
 remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 
@@ -114,12 +113,12 @@ go run ./cmd serve
 
 ### Kubernetes (Helm chart)
 
-A digest-pinned chart ships with each release (from `0.1.0` on):
+A digest-pinned chart ships with each release. The chart installs the CRDs
+and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.1.0 --namespace zen-meerkat --create-namespace \
-  --set database.existingSecret=zen-meerkat-db
+  --version 0.2.0 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
@@ -208,7 +207,7 @@ proxy (see Security).
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/health` | GET | Health + DB connectivity check (200 healthy / 503 degraded) |
+| `/health` | GET | Health + storage connectivity check (200 healthy / 503 degraded) |
 | `/api/v1/threat-events` | GET | Recent events (`limit` ≤ 1000, `severity` filter) |
 | `/api/v1/threat-events/search` | GET | Filtered search (`cve`, `severity`, `source`, `is_kev`, `q`, `limit`, `offset`) |
 | `/api/v1/threat-events/{id}` | GET | Full event by ID (description, references, raw data) |
@@ -226,8 +225,9 @@ $ curl -s 'http://127.0.0.1:8080/api/v1/threat-events/search?q=log4j&limit=5'
  "count":1,"limit":5,"offset":0,"total":1}
 ```
 
-`total` is the honest matched-count **within the fetched window** (the store
-fetch is bounded at `limit+offset`); it is not a global count.
+`total` is the honest **global matched-count** for the filter — it is not
+bounded by the page; only the returned `events` are (the window
+`offset..offset+limit` of the match set).
 
 ## Qualification law
 
@@ -253,9 +253,9 @@ live-cluster evidence and is never presented as such.
 - **Bounded outbound posture**: the shared HTTP client enforces timeouts, a
   TLS 1.2 floor, optional rate limiting, and retry (429/5xx/transport only,
   body-replayability-aware). Feed response decodes are byte-bounded.
-- **Migrations are embedded** (`go:embed`) and idempotent; applied at startup.
 - **Event IDs** (`CVE-…`, `GHSA-…`) are the primary keys; deduplication uses
-  per-source checksums; storage is UPSERT-on-conflict.
+  per-source checksums; storage is an idempotent upsert (a re-collected
+  event updates its resource in place).
 
 ## Security
 
@@ -275,23 +275,25 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Pre-release (0.1.x)**: the first release, 0.1.0, is published; expect
-  API and storage changes between 0.x releases (see
-  [CHANGELOG.md](CHANGELOG.md)). Licensed [Apache-2.0](LICENSE).
+- **Early 0.x**: 0.2.0 is current; expect API and storage changes between
+  0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
+  [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the
   exposure is roadmap — see above).
-- **Search pagination is windowed**: results and `total` are bounded by
-  `limit+offset` per request, not global counts.
+- **Search pagination is windowed per request**: the returned page is
+  bounded by `limit+offset`; `total` is the global matched-count for the
+  filter.
 - **Risk scores are deterministic heuristics** (CVSS/KEV/EPSS composition) —
   they are observations to inform triage, not policy decisions.
-- **Redis is required** for `serve` (KEV cache + invalidation paths); there
-  is no Redis-less mode.
+- **Redis is optional**: without `REDIS_URL` the service never contacts it
+  (KEV/EPSS caches are in-process); Redis only adds shared caching across
+  replicas or the opt-in invalidation grant.
 - **Cache invalidation is opt-in and least-privilege** (see below): the
   default deletes NOTHING on the configured Redis. A Redis this service
   shares with other applications is never touched unless you grant an
   explicit pattern allowlist you own.
 - **Search filters apply in the query** with real pagination and an honest
-  global `total` (COUNT).
+  global `total`.
 - Feed coverage follows the sources' own terms and rate limits; enrichment
   facts are observations, not a completeness guarantee.
 
