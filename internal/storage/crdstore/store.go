@@ -428,5 +428,34 @@ func (s *Store) GetCollectorStatus(ctx context.Context) (map[string]interface{},
 	}, nil
 }
 
-// compile-time interface check.
+// HealthStatus answers /health with a real store query: a successful
+// listing proves connectivity (a store that cannot answer must degrade,
+// never claim healthy with a hardcoded count). EventCount is the
+// 24h-ingested window — the same semantic the in-process store reports.
+func (s *Store) HealthStatus(ctx context.Context) (*storage.HealthSnapshot, error) {
+	items, err := s.listEvents(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	cutoff := metav1.NewTime(time.Now().Add(-24 * time.Hour))
+	count := int64(0)
+	var lastPoll time.Time
+	for i := range items {
+		created := items[i].CreationTimestamp
+		if !created.Before(&cutoff) {
+			count++
+		}
+		if created.After(lastPoll) {
+			lastPoll = created.Time
+		}
+	}
+	return &storage.HealthSnapshot{
+		Status:     "healthy",
+		LastPoll:   lastPoll,
+		EventCount: count,
+	}, nil
+}
+
+// compile-time interface checks: the CRD store answers /health questions.
 var _ storage.ThreatEventStore = (*Store)(nil)
+var _ storage.HealthReporter = (*Store)(nil)
