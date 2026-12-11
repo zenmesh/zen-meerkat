@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-10
+
+### Fixed
+- **Security**: bumped `golang.org/x/net` v0.62.0 → v0.64.0, clearing
+  CVE-2026-97044 and CVE-2026-97047 flagged in the 0.2.0 image by Artifact
+  Hub's public security report (both unscored/UNKNOWN severity, fix
+  available). The module's dependency set now scans clean with no
+  unfixed vulnerabilities.
+
 ## [0.2.0] — 2026-12-10
 
 ### Changed

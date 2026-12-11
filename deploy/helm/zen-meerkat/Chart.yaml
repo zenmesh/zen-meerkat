@@ -2,8 +2,8 @@ apiVersion: v2
 name: zen-meerkat
 description: Zen Meerkat - threat-intelligence collection and enrichment (NVD, CISA KEV, GitHub advisories, EPSS) with a read-only HTTP API, bounded MCP surface and a deterministic qualifier
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.2.1
+appVersion: "0.2.1"
 # Truthful, public project metadata. No HA/SOC2/production-qualification claim
 # is made: this is a 0.x community project (see RELEASING.md).
 home: https://github.com/zenmesh/zen-meerkat
