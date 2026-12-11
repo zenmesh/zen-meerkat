@@ -34,9 +34,9 @@ Releases are fully automated and gated — there is no manual publish path:
 ## Rollback
 
 Images are immutable and digest-addressable: redeploy the previous
-version tag or digest. Database migrations are idempotent and
-forward-only; rolling back the binary does not require rolling back the
-schema (migrations only add tables/indexes).
+version tag or digest. Durable state is CRD-only (no database, no
+schema migrations since 0.2.0); rolling back the binary requires no
+storage rollback.
 
 ## Nothing publishes before its gate
 
