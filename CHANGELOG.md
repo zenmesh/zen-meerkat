@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dependencies (modernization)
+- **The Kubernetes stack modernized**: controller-runtime v0.19.3 → v0.22+,
+  k8s.io api/apimachinery/client-go v0.31.x → v0.37.4, with the structured-
+  merge-diff v6 and the updated sigs.k8s.io support libraries. The coordinated
+  bump compiles and passes the full test suite without API changes — the
+  CRD store, the webhook, and the reconcilers use the stable client APIs.
+- golang.org/x/tools v0.54.0 (the govulncheck tool directive's dependency).
+
+
 ## [0.2.1] — 2026-12-10
 
 ### Fixed
