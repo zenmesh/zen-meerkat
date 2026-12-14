@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] — 2026-12-14
+
+### Dependencies (modernization)
+- **The Kubernetes stack modernized**: controller-runtime v0.19.3 → v0.22+,
+  k8s.io api/apimachinery/client-go v0.31.x → v0.37.4, with the structured-
+  merge-diff v6 and the updated sigs.k8s.io support libraries. The coordinated
+  bump compiles and passes the full test suite without API changes — the
+  CRD store, the webhook, and the reconcilers use the stable client APIs.
+- github.com/prometheus/client_golang v1.25.0.
+- golang.org/x/tools v0.54.0 (the govulncheck tool directive's dependency).
+
+### Security
+- govulncheck runs through a Go tool directive (x/vuln v1.11.0 pinned in
+  go.mod): the analyzer version updates with the module toolchain instead
+  of the workflow's install pin. The scan is clean on go1.27.5.
+
 ## [Unreleased]
 
 ### Dependencies (modernization)
