@@ -20,10 +20,14 @@ unconfigured and nothing contacts it.
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.1.0 \
-  --namespace zen-meerkat --create-namespace \
-  --set database.existingSecret=zen-meerkat-db
+  --version 0.2.2 \
+  --namespace zen-meerkat --create-namespace
 ```
+
+There is nothing else to provision: the chart installs the CRDs and the
+least-privilege RBAC itself. (The `database.*` values some older instructions
+mention do not exist in this chart — versions before 0.2.0 shipped a SQL
+store; that design is retired.)
 
 The released chart pins the exact published image **digest** (rebound at
 package time), so an install resolves to precisely the released, Sigstore-
