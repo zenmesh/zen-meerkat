@@ -5,7 +5,7 @@ security intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches
 it with EPSS exploit-probability scores, normalizes it into deduplicated threat
 events, and serves them over a read-only HTTP API and a bounded MCP surface.
 
-**Status: 0.2.0, released (Apache-2.0).** The code is real and tested
+**Status: 0.2.3, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 30-check battery, adversarial injection probes,
 contract-differential receipt law, live-feed-tested ingestion). Verify the
 qualifier receipt of the release you pull before relying on it — see

@@ -12,7 +12,7 @@ intentionally NAMES a retired token (a retirement note, the law stating
 what not to do) carries `retired-token-exempt` on the same line and is
 reported as CHECKED, never silent.
 
-Usage: guard_retired_tokens.py [paths...]   (default: all tracked *.md)
+Usage: guard_retired_tokens.py [paths...]   (default: all tracked *.md + *.yaml + *.yml)
 Exit 0 = clean, 1 = violations, 2 = setup error.
 """
 from __future__ import annotations
@@ -29,6 +29,7 @@ EXEMPT_MARKER = "retired-token-exempt"
 # every honest entry — same exclusion principle as evidence ledgers in
 # the workspace guards.
 RECORD_FILES = {"CHANGELOG.md"}
+DOC_SUFFIXES = ("*.md", "*.yaml", "*.yml")  # manifests are published surfaces too
 
 
 def load_tokens() -> list[str]:
@@ -46,11 +47,13 @@ def load_tokens() -> list[str]:
 def tracked_docs(extra: list[str]) -> list[Path]:
     if extra:
         return [Path(p) for p in extra]
-    out = subprocess.run(
-        ["git", "ls-files", "*.md"],
-        capture_output=True, text=True, check=True,
-    ).stdout.splitlines()
-    return [Path(p) for p in out if Path(p).name not in RECORD_FILES]
+    files: list[str] = []
+    for suffix in DOC_SUFFIXES:
+        files += subprocess.run(
+            ["git", "ls-files", suffix],
+            capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+    return [Path(p) for p in files if Path(p).name not in RECORD_FILES]
 
 
 def main(argv: list[str]) -> int:
