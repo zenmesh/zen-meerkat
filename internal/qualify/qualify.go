@@ -50,11 +50,11 @@ type Operation struct {
 // table driving API/MCP/CLI mapping and the semantic digest. Additions are
 // conscious; the digest changes when the surface changes.
 var Operations = []Operation{
-	{Name: "health", Method: "GET", Path: "/health", Mutable: false, MCPTool: "health_get", CLI: "meerkat qualify"},
-	{Name: "threat_events.list", Method: "GET", Path: "/api/v1/threat-events", Mutable: false, MCPTool: "threat_events_list", CLI: "meerkat events"},
-	{Name: "threat_events.search", Method: "GET", Path: "/api/v1/threat-events/search", Mutable: false, MCPTool: "threat_events_search", CLI: "meerkat events --q TERM"},
-	{Name: "threat_events.get", Method: "GET", Path: "/api/v1/threat-events/{id}", Mutable: false, MCPTool: "threat_event_get", CLI: "meerkat event ID"},
-	{Name: "collectors.status", Method: "GET", Path: "/api/v1/collectors/status", Mutable: false, MCPTool: "", CLI: "-"},
+	{Name: "health", Method: "GET", Path: "/health", Mutable: false, MCPTool: "health_get", CLI: "zen meerkat health get"},
+	{Name: "threat_events.list", Method: "GET", Path: "/api/v1/threat-events", Mutable: false, MCPTool: "threat_events_list", CLI: "zen meerkat threat-events list"},
+	{Name: "threat_events.search", Method: "GET", Path: "/api/v1/threat-events/search", Mutable: false, MCPTool: "threat_events_search", CLI: "zen meerkat threat-events list --q TERM"},
+	{Name: "threat_events.get", Method: "GET", Path: "/api/v1/threat-events/{id}", Mutable: false, MCPTool: "threat_event_get", CLI: "zen meerkat threat-events get ID"},
+	{Name: "collectors.status", Method: "GET", Path: "/api/v1/collectors/status", Mutable: false, MCPTool: "", CLI: "-"}, // zen: no operator verb (the typed absent surface)
 	// Product-owned mutations of MEERKAT'S OWN STORE (collection/enrichment
 	// are ingest operations, not external effects). They remain HTTP/API-only
 	// in this slice: MCP stays read-only until demand is proven.
