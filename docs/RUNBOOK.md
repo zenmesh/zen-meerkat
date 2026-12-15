@@ -31,7 +31,7 @@ meerkat version            # the build stamps the generation via -ldflags (see B
 | `MEERKAT_NAMESPACE` | `default` | namespace for the CRD store (in-cluster only) |
 | `MEERKAT_EVENT_TTL_SECONDS` | `0` (none) | TTL label applied to stored events |
 
-> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED`/`CRDB_DSN` variables **do
+> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED`/`CRDB_DSN` variables **do <!-- retired-token-exempt -->
 > not exist** — the SQL generation used them; that design is retired.
 
 ## Storage modes (startup law)
@@ -75,7 +75,7 @@ fuzz target (`FuzzSearchTerm`) seeded with the injection payloads.
 
 ## Migrations
 
-`migrations/001_threat_events.sql` belonged to the retired SQL store (pre-0.2.0) — removed with it. Durable state is CRD-backed; there is no schema of record to apply.
+`migrations/001_threat_events.sql` belonged to the retired SQL store (pre-0.2.0) — removed with it. <!-- retired-token-exempt --> Durable state is CRD-backed; there is no schema of record to apply.
 
 ## Local sweep hygiene
 

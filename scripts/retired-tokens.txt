@@ -1,0 +1,23 @@
+# zen-meerkat — retired tokens (the release/docs drift gate)
+#
+# One token per line; # starts a comment. Each token is a literal string
+# that must NOT appear in any published doc surface, because the design
+# it names was retired. Adding a token here is the machine form of
+# "remember every copy" — the guard remembers for you.
+#
+# Lines that INTENTIONALLY name a retired token (a retirement note, a
+# law stating what not to do) carry the marker `retired-token-exempt`
+# on the same line — an HTML comment in markdown, a trailing marker in
+# plain text. An exempt line is printed by the guard as CHECKED, never
+# silent.
+#
+# The SQL generation (pre-0.2.0) — retired by the CRD storage law:
+CRDB_DSN
+database.existingSecret
+TLS_ENABLED
+`PORT`
+`METRICS_PORT`
+migrations/001_threat_events.sql
+CockroachDB
+PostgreSQL
+pgx

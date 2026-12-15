@@ -193,7 +193,7 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 | `NVD_API_KEY` | — | NVD API key (higher rate limits) |
 | `GITHUB_TOKEN` | — | GitHub token (higher rate limits) |
 
-> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** —
+> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** — <!-- retired-token-exempt -->
 > older documentation listed them; the actual knobs are the listen addresses
 > above, and TLS is expected to terminate at a fronting proxy.
 

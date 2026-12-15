@@ -22,6 +22,24 @@ Releases are fully automated and gated — there is no manual publish path:
 4. On pass, the publish job pushes the image to GHCR with provenance and
    SBOM attestations (image tags: the version + the commit SHA) and
    creates the GitHub Release with anonymous verification steps.
+5. The release body then carries the version's CHANGELOG.md section,
+   extracted structurally — a breaking change recorded in the changelog
+   reaches the release page by construction, not by memory. A tag whose
+   version has no CHANGELOG.md section REFUSES.
+
+## Two drift gates ride every release
+
+- **Retired tokens** (`scripts/guard_retired_tokens.py`, list in
+  `scripts/retired-tokens.txt`): vocabulary of retired designs (the SQL
+  store, the legacy env names) must not appear in any published doc —
+  README, chart README (which ships verbatim to Artifact Hub), runbooks,
+  examples. The gate runs in CI on every push and again in the release
+  pipeline before chart packaging. A line that intentionally names a
+  retirement (the law, a legacy-note) carries `retired-token-exempt` and
+  is reported as CHECKED, never silent.
+- **CHANGELOG discipline**: every released version has a CHANGELOG.md
+  section; record breaking changes there (`### Breaking` or the entry
+  text) — the release body inherits them automatically.
 
 ## Versioning
 

@@ -11,7 +11,7 @@ Durable state lives exclusively as Kubernetes custom resources:
 with the Helm chart). Outside Kubernetes the honest in-memory store applies
 (events lost on restart — logged loudly at startup).
 
-- **Never re-introduce a database for storage** — no Postgres, CockroachDB,
+- **Never re-introduce a database for storage** — no Postgres, CockroachDB, <!-- retired-token-exempt -->
   SQL migrations, `database.*` chart values, or connection-string secrets.
   Versions before 0.2.0 shipped SQL storage; that was retired by design,
   not by accident.

@@ -127,6 +127,22 @@ jobs:
       - name: Private-dependency + tree guards
         run: go test ./test/repo/... -count=1
 
+  published-docs:
+    name: Published docs — retired-token drift gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # THE DOCS DRIFT GATE: retired vocabulary (the SQL generation, the
+      # legacy env names) must not survive in any published surface. The
+      # token list is data (scripts/retired-tokens.txt); a line that
+      # intentionally names a retirement carries `retired-token-exempt`.
+      - name: Retired tokens refuse across every doc surface
+        run: python3 scripts/guard_retired_tokens.py
+
   docker:
     name: Image + in-container battery + SBOM + vuln scan
     runs-on: ubuntu-latest
