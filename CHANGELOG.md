@@ -5,6 +5,50 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Surface-registry conformance** (`c00c56f`): the unified operations law
+  applied to this repo's operation table — unique names, method+path
+  coherence, the mutation-truth law (a GET is never Mutable), unique MCP
+  tools, and the CLI-without-API-binding refusal — with the conformance
+  document (`surface-schema-v1.json`) pinned locally (this repo is PUBLIC;
+  the SDK is PRIVATE — zero dependency preserved) and a **golden vector**:
+  the local canonical form (recursive sorted-keys JSON, HTML-escape off,
+  sha256) reproduces the SDK's pinned bytes and digest byte-exactly — three
+  implementations (the SDK, zen-cleaner, zen-meerkat) provably share one
+  digest algorithm.
+- **The docs drift gates**: retired-token refuse (denylist as data,
+  `scripts/retired-tokens.txt`; retirement-notes exempt and reported
+  CHECKED), the inversion form (`guard_doc_tokens.py` — documented tokens
+  must derive from the source and the chart: env vars, state names,
+  Dockerfile args, values.yaml key paths), and the **defaults-truth
+  check** (getEnv/getEnvInt second arguments vs every config table's
+  Default column). Both gates ride CI (`published-docs`) and chart
+  packaging; red-green proven.
+
+### Fixed
+- The RUNBOOK, the /oss card, and the docs overview no longer describe the
+  retired SQL generation (the 12-15 five-surface sweep).
+
+### Verified
+- **The Kubernetes-stack modernization (0.2.2: client-go v0.31.x →
+  v0.37.4) re-proven live at `c00c56f`** on a disposable cluster: the CRD
+  store wrote and served **1,349 events** through the upgraded client
+  (API count == kubectl count — independent paths agree), collector run
+  rows recorded, label-selector queries correct, `/health` real store
+  query, the in-pod qualifier **30/30**.
+
+## [0.2.3] — 2026-12-15
+
+### Fixed
+- **Chart README**: the install example carried a leftover
+  `--set database.existingSecret=zen-meerkat-db` from the SQL era — the
+  flag matches nothing in this chart (storage is CRD-backed since 0.2.0,
+  no external database). The example now reflects the plain install and
+  states the retirement explicitly. Docs-only chart patch; the packaged
+  README ships to Artifact Hub with this version.
+
 ## [0.2.2] — 2026-12-14
 
 ### Dependencies (modernization)
@@ -20,19 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - govulncheck runs through a Go tool directive (x/vuln v1.11.0 pinned in
   go.mod): the analyzer version updates with the module toolchain instead
   of the workflow's install pin. The scan is clean on go1.27.5.
-
-## [Unreleased]
-
-## [0.2.3] — 2026-12-15
-
-### Fixed
-- **Chart README**: the install example carried a leftover
-  `--set database.existingSecret=zen-meerkat-db` from the SQL era — the
-  flag matches nothing in this chart (storage is CRD-backed since 0.2.0,
-  no external database). The example now reflects the plain install and
-  states the retirement explicitly. Docs-only chart patch; the packaged
-  README ships to Artifact Hub with this version.
-
 
 ## [0.2.1] — 2026-12-10
 
@@ -61,11 +92,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reachable via the HTTP client's HTML parsing path).
 - **Documentation**: AUTHORITY.md rewritten as a public scope/authority
   document; internal program vocabulary removed from public surfaces.
-
-### Security
-- Dependency bumps above were driven by the CI security gates
-  (govulncheck + trivy).
-
 ## [0.1.0] — 2026-12-08
 
 First public release.
