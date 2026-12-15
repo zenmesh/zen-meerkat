@@ -40,9 +40,18 @@ func main() {
 		case "qualify":
 			os.Exit(qualifyCmd(os.Args[2:]))
 		case "events", "event":
+			// the legacy aliases (compat: pre-zen-grammar binaries/scripts)
 			os.Exit(eventsCmd(os.Args[1:]))
+		case "threat-events":
+			// THE ZEN GRAMMAR (the 12-15 unified CLI): zen meerkat threat-events list|get
+			os.Exit(eventsCmdZen(os.Args[2:]))
 		case "version":
 			fmt.Println("zen-meerkat", qualify.Generation())
+			os.Exit(0)
+		case "__complete":
+			// THE COMPLETION DELEGATION ENTRY: zen (the dispatcher) proxies
+			// here for the deeper positions (the kubectl plugin pattern).
+			fmt.Print(completeZen(os.Args[2:]))
 			os.Exit(0)
 		default:
 			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify [--api URL | --in-process] | events [--q TERM] [--limit N] | event ID | version\n", os.Args[1])
@@ -531,4 +540,67 @@ func apiMux(logger *logging.Logger, apiHandler *api.Handler) *http.ServeMux {
 	mux.HandleFunc("/api/v1/collectors/run", traceMiddleware(apiHandler.TriggerCollection))
 	mux.HandleFunc("/api/v1/enrich/cves", traceMiddleware(apiHandler.EnrichCVEs))
 	return mux
+}
+
+// eventsCmdZen is THE ZEN GRAMMAR read surface (the 12-15 unified CLI):
+// zen meerkat threat-events list [--q TERM] [--limit N] [--api URL]
+// zen meerkat threat-events get ID [--api URL]
+// The same typed remote read as eventsCmd (the shared implementation
+// below translates to the legacy paths); the verbs are the kubectl-
+// aligned vocabulary and the exit codes are the fleet law (0/1/2/3).
+func eventsCmdZen(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: zen meerkat threat-events list|get [flags]")
+		return 2
+	}
+	switch verb := args[0]; verb {
+	case "list":
+		return eventsCmd(append([]string{"events"}, args[1:]...))
+	case "get":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "usage: zen meerkat threat-events get ID [--api URL]")
+			return 2
+		}
+		return eventsCmd(append([]string{"event"}, args[1:]...))
+	default:
+		fmt.Fprintf(os.Stderr, "unknown verb %q (list | get)\n", verb)
+		return 2
+	}
+}
+
+// completeZen returns the completions for the zen grammar positions (the
+// resources, then the verbs, then the flags — position-derived, bounded).
+func completeZen(args []string) string {
+	toComplete := ""
+	if len(args) > 0 {
+		toComplete = args[len(args)-1]
+	}
+	resources := []string{"threat-events", "collectors", "health"}
+	verbs := []string{"list", "get"}
+	flags := []string{"--api", "--q", "--limit"}
+	var out []string
+	switch {
+	case len(args) == 0 || !containsPrefix(resources, toComplete) && len(args) == 1:
+		out = resources
+	case len(args) == 2:
+		out = verbs
+	default:
+		out = flags
+	}
+	lines := make([]string, 0, len(out))
+	for _, c := range out {
+		if strings.HasPrefix(c, toComplete) {
+			lines = append(lines, c)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func containsPrefix(set []string, v string) bool {
+	for _, s := range set {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }
