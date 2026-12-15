@@ -91,7 +91,29 @@ the CRD store, deployed by the chart inside Kubernetes.
 store with **zero outbound feed calls** — fixture-style qualification against
 the real service path. Set `COLLECTORS_ENABLED=true` to run live collection.
 
-### 3. Run with live feeds
+### 3. Run in Docker — the published image (no Kubernetes needed)
+
+Kubernetes is only required for **durable** CRD storage. The published
+image runs the full service standalone on the honest in-memory store —
+no cluster, no databases, no Redis:
+
+```console
+$ docker run --name meerkat --rm -p 127.0.0.1:8080:8080 \
+    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.3
+# startup logs the storage mode loudly:
+#   WARN No in-cluster identity: durable CRD storage unavailable —
+#   running with the IN-MEMORY store (events are lost on restart).
+$ curl -s localhost:8080/health | jq .status
+$ docker exec meerkat ./zen-meerkat qualify --api http://localhost:8080
+# exit 0 — the 30-check battery against the REAL running deployment
+```
+
+Add `-e COLLECTORS_ENABLED=true` to collect live feeds (a first cycle
+pulls ~2,000 events in seconds; they live only while the container
+runs). Keep the port loopback-bound — the surfaces are unauthenticated
+by design. For durable storage, deploy the chart (below).
+
+### 4. Run with live feeds
 
 **In Kubernetes (durable CRD storage):** install the chart (see below) —
 the deployment collects live feeds by default and stores events as
@@ -118,7 +140,7 @@ and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.2.0 --namespace zen-meerkat --create-namespace
+  --version 0.2.3 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
