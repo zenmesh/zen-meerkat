@@ -1,0 +1,42 @@
+{
+ "schema": "zenmesh/surface-registry-conformance/v1",
+ "pinned_from": "zen-sdk pkg/surface (PRIVATE repo) — pinned by the public repositories as a conformance fixture",
+ "pinned_at": "2026-12-15",
+ "digest_algorithm": {
+  "canonical_form": "the registry JSON re-encoded with EVERY object's keys recursively sorted, HTML escaping disabled, compact separators, no trailing whitespace",
+  "digest": "lowercase-hex sha256 over the canonical form",
+  "golden_vector": {
+   "registry": {
+    "schema": "zenmesh/surface-registry/v1",
+    "component": "vector",
+    "operations": [
+     {
+      "id": "v.a",
+      "domain": "d",
+      "kind": "READ"
+     }
+    ]
+   },
+   "canonical_bytes": "{\"component\":\"vector\",\"operations\":[{\"domain\":\"d\",\"id\":\"v.a\",\"kind\":\"READ\"}],\"schema\":\"zenmesh/surface-registry/v1\"}",
+   "digest": "45da36605e5a5cb557a03470e89466d28cc30237f1f02ca701cb191d3c2baf75"
+  }
+ },
+ "operations_law": {
+  "unique_ids": "every operation id unique",
+  "sorted": "operations sorted by id",
+  "kind_enum": [
+   "READ",
+   "MUTATION",
+   "DRY_RUN"
+  ],
+  "surface_enum": [
+   "k8s",
+   "cli",
+   "api",
+   "mcp",
+   "ui",
+   "git"
+  ],
+  "disjointness": "a surface may never be BOTH bound and absent on the same operation (the registry-lie class)"
+ }
+}
