@@ -12,7 +12,11 @@ flags anything documented that is not real:
     that the code never heard of cannot be documented;
   - every `--set a.b.c` in a doc must be a real key path in the chart's
     values.yaml — a phantom value (the SQL-era `database.*` class)
-    cannot be documented.
+    cannot be documented;
+  - a config-table row documenting an env var must state the DEFAULT the
+    binary actually carries (getEnv/getEnvInt second argument) — "default
+    changed, doc didn't" refuses. Known residual (author discipline, not
+    literal-extractable): required/optional claims and clamp behavior.
 
 A retirement note that intentionally names a dead token carries the same
 `retired-token-exempt` marker as the denylist guard; exempt lines are
@@ -33,6 +37,9 @@ VALUES = Path("deploy/helm/zen-meerkat/values.yaml")
 ENV_TOKEN = re.compile(r"`([A-Z][A-Z0-9_]{2,})`")
 SET_PATH = re.compile(r"--set\s+([a-z][a-zA-Z0-9_.]+)")
 GO_STRING = re.compile(r'"([A-Za-z_][A-Za-z0-9_.]{2,})"')
+GETENV_DEFAULT = re.compile(
+    r'getEnv(?:Int)?\(\s*"([A-Z][A-Z0-9_]+)"\s*,\s*("(?:[^"\\]|\\.)*"|\d+)\s*\)')
+TABLE_ROW = re.compile(r"^\|\s*`([A-Z][A-Z0-9_]+)`\s*\|\s*([^|]+)\|")
 
 
 def tracked(suffix: str) -> list[Path]:
@@ -78,9 +85,32 @@ def values_keys() -> set[str]:
     return keys
 
 
+def env_defaults() -> dict[str, str]:
+    """(name, default-literal) pairs from getEnv/getEnvInt call sites —
+    the binary's own words about what it defaults to."""
+    defaults: dict[str, str] = {}
+    for path in tracked("*.go"):
+        for m in GETENV_DEFAULT.finditer(
+                path.read_text(encoding="utf-8", errors="replace")):
+            name, lit = m.group(1), m.group(2)
+            if lit.startswith('"'):
+                lit = lit[1:-1]
+            defaults.setdefault(name, lit)  # first call site wins
+    return defaults
+
+
+def default_matches(doc_cell: str, literal: str) -> bool:
+    cell = doc_cell.strip().replace("`", "")
+    if literal == "":
+        # the docs spell an empty default as an em-dash or "(empty ...)"
+        return cell.startswith("—") or cell.startswith("--") or "empty" in cell
+    return cell.startswith(literal)
+
+
 def main() -> int:
     vocab = source_vocabulary()
     keys = values_keys()
+    defaults = env_defaults()
     violations: list[tuple[Path, int, str, str]] = []
     checked: list[tuple[Path, int, str]] = []
 
@@ -101,6 +131,25 @@ def main() -> int:
             else:
                 violations.append(
                     (path, lineno, ", ".join(unknown), line.strip()[:100]))
+
+    documented: set[str] = set()
+    for path in tracked("*.md"):
+        for lineno, line in enumerate(path.read_text(
+                encoding="utf-8", errors="replace").splitlines(), start=1):
+            row = TABLE_ROW.match(line)
+            if not row:
+                continue
+            name, cell = row.group(1), row.group(2)
+            if name not in defaults:
+                continue
+            documented.add(name)
+            if not default_matches(cell, defaults[name]):
+                violations.append((
+                    path, lineno, f"default drifted: doc says {cell.strip()!r}, "
+                    f"the binary defaults to {defaults[name]!r}", line.strip()[:100]))
+    for name in sorted(set(defaults) - documented):
+        print(f"INFO: env var {name} (default {defaults[name]!r}) is not "
+              f"documented in any config table (visible, non-failing)")
 
     for path, lineno, what in checked:
         print(f"CHECKED (exempt): {path}:{lineno}: intentionally names {what}")
