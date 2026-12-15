@@ -20,17 +20,34 @@ meerkat version            # the build stamps the generation via -ldflags (see B
 
 | Variable | Default | Notes |
 |---|---|---|
-| `PORT` | `8080` | API listener |
-| `METRICS_PORT` | `9090` | Prometheus metrics listener |
-| `CRDB_DSN` | — (required) | CockroachDB DSN; startup FAILS CLOSED without it |
-| `REDIS_URL` | `localhost:6379` | cache/rate-limit backend |
-| `REDIS_PASSWORD` | — | set when Redis requires auth |
+| `LISTEN_ADDR` | `:8080` | HTTP API + MCP listener |
+| `METRICS_LISTEN_ADDR` | `:9090` | Prometheus metrics listener |
+| `COLLECTORS_ENABLED` | `true` | `false` = serve API/store with zero outbound feed calls |
+| `POLL_INTERVAL_HOURS` | `1` | collection cadence (values < 1 are corrected to 1 with a warning) |
 | `NVD_API_KEY` | — | raises NVD to 2000 req/10min (anon: 10 req/30sec) |
 | `GITHUB_TOKEN` | — | raises GH advisories to 5000 req/hour |
-| `POLL_INTERVAL_HOURS` | `1` | collection cadence |
+| `REDIS_URL` | — (empty = disabled) | optional shared caching / opt-in invalidation; never contacted when unset |
+| `REDIS_PASSWORD` | — | set when Redis requires auth |
+| `MEERKAT_NAMESPACE` | `default` | namespace for the CRD store (in-cluster only) |
+| `MEERKAT_EVENT_TTL_SECONDS` | `0` (none) | TTL label applied to stored events |
 
-Startup law: Redis is pinged and CockroachDB is required before serve —
-a dependency that is down is a startup failure, never a degraded silent run.
+> The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED`/`CRDB_DSN` variables **do
+> not exist** — the SQL generation used them; that design is retired.
+
+## Storage modes (startup law)
+
+Storage is CRD-backed or in-memory, never a database:
+
+- **In-cluster** (a Kubernetes service identity present): the durable
+  **CRD store** — `meerkat.zen-mesh.io` `ThreatEvent` / `CollectorRun`
+  resources in `MEERKAT_NAMESPACE` (the CRDs ship with the chart).
+- **Outside a cluster** (plain Docker, `go run`): the honest
+  **in-memory store** — startup logs a loud WARN (`durable CRD storage
+  unavailable — running with the IN-MEMORY store`) and a `Storage mode:
+  memory` line, every time.
+
+Redis is optional in both modes: unset `REDIS_URL` means it is never
+contacted. There is no startup dependency to fail closed on.
 
 ## Data sources
 
@@ -58,8 +75,7 @@ fuzz target (`FuzzSearchTerm`) seeded with the injection payloads.
 
 ## Migrations
 
-`migrations/001_threat_events.sql` is the schema of record for
-threat events; apply before first serve against a fresh database.
+`migrations/001_threat_events.sql` belonged to the retired SQL store (pre-0.2.0) — removed with it. Durable state is CRD-backed; there is no schema of record to apply.
 
 ## Local sweep hygiene
 
