@@ -142,6 +142,12 @@ jobs:
       # intentionally names a retirement carries `retired-token-exempt`.
       - name: Retired tokens refuse across every doc surface
         run: python3 scripts/guard_retired_tokens.py
+      # THE INVERSION FORM: the allowed vocabulary is DERIVED from the
+      # surfaces themselves (env vars the binary reads, currentness state
+      # names, Dockerfile args, chart values keys) — a documented token
+      # the code never heard of refuses, no denylist entry required.
+      - name: Documented tokens must derive from the source and the chart
+        run: python3 scripts/guard_doc_tokens.py
 
   docker:
     name: Image + in-container battery + SBOM + vuln scan

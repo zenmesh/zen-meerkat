@@ -184,6 +184,8 @@ jobs:
       # generation's vocabulary) cannot reach it. Same list as CI.
       - name: Retired tokens refuse across every doc surface (chart packaging gate)
         run: python3 scripts/guard_retired_tokens.py
+      - name: Documented tokens derive from source/chart (chart packaging gate)
+        run: python3 scripts/guard_doc_tokens.py
       - name: Package and publish public chart candidate
         run: |
           set -euo pipefail
