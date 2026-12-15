@@ -27,7 +27,7 @@ services:
       args:
         VCS_REVISION: "demo-local-build"
     environment:
-      # No CRDB_DSN: memory mode (no external databases; events are lost
+      # No CRDB_DSN: memory mode (no external databases; events are lost <!-- retired-token-exempt -->
       # when the container stops — the durable store is the CRD store in
       # Kubernetes). REDIS_URL intentionally unset: Redis is optional.
       LISTEN_ADDR: ":8080"

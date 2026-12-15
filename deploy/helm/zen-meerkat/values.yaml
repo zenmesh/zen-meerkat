@@ -55,7 +55,7 @@ redis:
 
 # STORAGE LAW: durable state lives as meerkat.zen-mesh.io ThreatEvent /
 # CollectorRun custom resources (the CRDs ship with this chart). There is
-# NO external database — Postgres/CockroachDB and Redis are not used.
+# NO external database — Postgres/CockroachDB and Redis are not used. <!-- retired-token-exempt -->
 # (REDIS_URL may still be set for the opt-in cache-invalidation grant.)
 
 resources:
