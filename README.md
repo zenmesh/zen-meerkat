@@ -1,9 +1,21 @@
+<p align="center"><img src="docs/assets/zen-meerkat-logo.png" alt="Zen Meerkat logo" width="90"></p>
+
 # zen-meerkat
 
-Threat-intelligence collection and enrichment service: it aggregates public
-security intelligence (NVD CVEs, CISA KEV, GitHub Security Advisories), enriches
-it with EPSS exploit-probability scores, normalizes it into deduplicated threat
-events, and serves them over a read-only HTTP API and a bounded MCP surface.
+[![Release](https://img.shields.io/github/v/release/zenmesh/zen-meerkat)](https://github.com/zenmesh/zen-meerkat/releases/latest)
+[![CI](https://github.com/zenmesh/zen-meerkat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zenmesh/zen-meerkat/actions/workflows/ci.yml?query=branch%3Amain)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/zenmesh/zen-meerkat)](go.mod)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-CRD--native-326CE5)](docs/assets/zen-meerkat-demo.gif)
+
+Threat intelligence that reads the feeds so you don't have to: **NVD CVEs,
+CISA KEV, GitHub Security Advisories, EPSS exploit-probability scores** —
+normalized, deduplicated, risk-scored, and served over a read-only HTTP API,
+MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage —
+**no database, no operator, no accounts**.
+
+![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
+*Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing from inside the pod.*
 
 **Status: 0.2.3, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 30-check battery, adversarial injection probes,
@@ -39,10 +51,6 @@ remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 unit-tested as the state vocabulary; resolving per-feed rows into these
 states on the API is on the roadmap — today a feed failure surfaces as run
 status and metrics, not as a per-feed state field.
-
-![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
-*Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing from inside the pod.*
-*The long waits (cluster bootstrap, image pulls, the first collection cycle) are time-compressed; every command and output is real.*
 
 ## Requirements
 
