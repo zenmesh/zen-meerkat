@@ -8,7 +8,7 @@
     "method": "GET",
     "route": "/health"
    },
-   "cli_binding": "meerkat qualify",
+   "cli_binding": "zen meerkat health get",
    "consequence_class": "READ_ONLY",
    "description": "GET /health",
    "destructive_ceremony": {
@@ -38,7 +38,7 @@
     "method": "GET",
     "route": "/api/v1/threat-events"
    },
-   "cli_binding": "meerkat events",
+   "cli_binding": "zen meerkat threat-events list",
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events",
    "destructive_ceremony": {
@@ -68,7 +68,7 @@
     "method": "GET",
     "route": "/api/v1/threat-events/search"
    },
-   "cli_binding": "meerkat events --q TERM",
+   "cli_binding": "zen meerkat threat-events list --q TERM",
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events/search",
    "destructive_ceremony": {
@@ -98,7 +98,7 @@
     "method": "GET",
     "route": "/api/v1/threat-events/{id}"
    },
-   "cli_binding": "meerkat event ID",
+   "cli_binding": "zen meerkat threat-events get ID",
    "consequence_class": "READ_ONLY",
    "description": "GET /api/v1/threat-events/{id}",
    "destructive_ceremony": {
@@ -217,7 +217,7 @@
  "operations_total": 7,
  "owner": "zen-meerkat maintainers",
  "product": "zen-meerkat",
- "registry_digest": "sha256:a4459a939ee138188c2f48f2bc029550c0a9e35d71c62a44a382bffec0884002",
+ "registry_digest": "sha256:3459729aa1d1952955721a558a31671f101610402dc4d0775c5b22288c093af3",
  "registry_law": "one table drives the API mux, the MCP tool table, the CLI verbs and the semantic digest; MCP stays read-only until demand is proven (recorded law); mutating ops touch ONLY meerkat's own store",
  "schema": "meerkat/operation-registry/v1",
  "schema_id": "zenmesh/meerkat-operation-registry/v1",

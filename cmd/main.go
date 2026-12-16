@@ -54,7 +54,7 @@ func main() {
 			fmt.Print(completeZen(os.Args[2:]))
 			os.Exit(0)
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify [--api URL | --in-process] | events [--q TERM] [--limit N] | event ID | version\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q\nusage: meerkat [serve] | qualify [--api URL | --in-process] | threat-events list|get | events|event (legacy) | version\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -84,7 +84,7 @@ func eventsCmd(args []string) int {
 		}
 	case "event":
 		if fs.NArg() < 1 {
-			fmt.Fprintln(os.Stderr, "usage: meerkat event ID [--api URL]")
+			fmt.Fprintln(os.Stderr, "usage: zen meerkat threat-events get ID [--api URL]")
 			return 2
 		}
 		path = "/api/v1/threat-events/" + url.PathEscape(fs.Arg(0))
