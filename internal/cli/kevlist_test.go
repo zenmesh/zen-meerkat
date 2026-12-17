@@ -78,8 +78,8 @@ func TestExtractObservationsDeduplicatesAcrossWorkloads(t *testing.T) {
 func TestNestedScoreFallsBackToV3(t *testing.T) {
 	vm := map[string]interface{}{
 		"cvss": map[string]interface{}{
-			"nvd":     map[string]interface{}{"V3Score": 7.2},
-			"redhat":  map[string]interface{}{"V3Score": 9.1},
+			"nvd":    map[string]interface{}{"V3Score": 7.2},
+			"redhat": map[string]interface{}{"V3Score": 9.1},
 		},
 	}
 	got, ok := nestedScore(vm)

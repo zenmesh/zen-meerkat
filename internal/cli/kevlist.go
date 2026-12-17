@@ -200,7 +200,7 @@ var vulnerabilityReportsGVR = schema.GroupVersionResource{
 func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 	client, err := newKevClient(o.kubeconfig, o.context)
 	if err != nil {
-		fmt.Fprintf(stderr, "KUBECONFIG_ERROR: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "KUBECONFIG_ERROR: %v\n", err)
 		return ExitFailure
 	}
 
@@ -234,7 +234,7 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 			var crErr error
 			enrich, freshness, crErr = enrichViaCRs(client, observations)
 			if crErr != nil {
-				fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: --server failed (%v) and no ThreatEvent CRs readable — install zen-meerkat or fix the endpoint\n", apiErr)
+				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: --server failed (%v) and no ThreatEvent CRs readable — install zen-meerkat or fix the endpoint\n", apiErr)
 				return ExitRemoteBad
 			}
 			source = "threatevent-crs (meerkat API failed: " + apiErr.Error() + ")"
@@ -249,7 +249,7 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 				var crErr error
 				enrich, freshness, crErr = enrichViaCRs(client, observations)
 				if crErr != nil {
-					fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the in-cluster meerkat Service failed (%v) and no ThreatEvent CRs readable\n", discErr)
+					_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the in-cluster meerkat Service failed (%v) and no ThreatEvent CRs readable\n", discErr)
 					return ExitRemoteBad
 				}
 				source = "threatevent-crs (meerkat API failed: " + apiErr.Error() + ")"
@@ -258,7 +258,7 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 			var crErr error
 			enrich, freshness, crErr = enrichViaCRs(client, observations)
 			if crErr != nil {
-				fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no in-cluster meerkat Service discovered (%v) and no ThreatEvent CRs readable — install zen-meerkat or pass --server\n", discErr)
+				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no in-cluster meerkat Service discovered (%v) and no ThreatEvent CRs readable — install zen-meerkat or pass --server\n", discErr)
 				return ExitRemoteBad
 			}
 			source = "threatevent-crs"
@@ -267,13 +267,13 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 		var crErr error
 		enrich, freshness, crErr = enrichViaCRs(client, observations)
 		if crErr != nil {
-			fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
+			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
 			return ExitRemoteBad
 		}
 		source = "threatevent-crs"
 	}
 	if len(observations) > 0 && len(enrich) == 0 && source == "" {
-		fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no meerkat API and no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
+		_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no meerkat API and no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
 		return ExitRemoteBad
 	}
 
@@ -300,19 +300,19 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 	case "json":
 		out, marshalErr := json.MarshalIndent(rep, "", "  ")
 		if marshalErr != nil {
-			fmt.Fprintf(stderr, "RENDER_ERROR: %v\n", marshalErr)
+			_, _ = fmt.Fprintf(stderr, "RENDER_ERROR: %v\n", marshalErr)
 			return ExitFailure
 		}
-		fmt.Fprintln(stdout, string(out))
+		_, _ = fmt.Fprintln(stdout, string(out))
 	case "yaml":
 		out, marshalErr := yaml.Marshal(rep)
 		if marshalErr != nil {
-			fmt.Fprintf(stderr, "RENDER_ERROR: %v\n", marshalErr)
+			_, _ = fmt.Fprintf(stderr, "RENDER_ERROR: %v\n", marshalErr)
 			return ExitFailure
 		}
-		fmt.Fprint(stdout, string(out))
+		_, _ = fmt.Fprint(stdout, string(out))
 	default:
-		fmt.Fprint(stdout, RenderTable(rep, o.verbose))
+		_, _ = fmt.Fprint(stdout, RenderTable(rep, o.verbose))
 	}
 
 	// 6. the user's CI gate: findings are exit 0 unless --fail-on-kev.
@@ -716,11 +716,11 @@ func RenderTable(rep KevReport, verbose bool) string {
 		if fixed == "" {
 			fixed = "-"
 		}
-		b.WriteString(fmt.Sprintf("%-18s %-6.1f %-7s %-6.1f %-22s %-18s %-10d %d\n",
-			f.CVE, f.CVSS, epss, f.RiskScore, kevSince, fixed, len(f.Workloads), len(f.Namespaces)))
+		fmt.Fprintf(&b, "%-18s %-6.1f %-7s %-6.1f %-22s %-18s %-10d %d\n",
+			f.CVE, f.CVSS, epss, f.RiskScore, kevSince, fixed, len(f.Workloads), len(f.Namespaces))
 		if verbose {
 			for _, w := range f.Workloads {
-				b.WriteString(fmt.Sprintf("    ↳ %s/%s %s\n", w.Namespace, w.Name, w.Container))
+				fmt.Fprintf(&b, "    ↳ %s/%s %s\n", w.Namespace, w.Name, w.Container)
 			}
 		}
 	}
@@ -733,9 +733,9 @@ func RenderTable(rep KevReport, verbose bool) string {
 	if rep.Freshness.Detail != "" {
 		fresh += " (" + rep.Freshness.Detail + ")"
 	}
-	b.WriteString(fmt.Sprintf("\n%d CVEs scanned · %d KEV-listed · %d namespaces scanned · %d skipped · %d Trivy reports · enrichment source: %s · meerkat data: %s\n",
+	fmt.Fprintf(&b, "\n%d CVEs scanned · %d KEV-listed · %d namespaces scanned · %d skipped · %d Trivy reports · enrichment source: %s · meerkat data: %s\n",
 		rep.Summary.CVEsScanned, rep.Summary.KEVCount, rep.Summary.NamespacesScanned,
-		rep.Summary.NamespacesSkipped, rep.Summary.ReportsFound, rep.Source, fresh))
+		rep.Summary.NamespacesSkipped, rep.Summary.ReportsFound, rep.Source, fresh)
 	return b.String()
 }
 
