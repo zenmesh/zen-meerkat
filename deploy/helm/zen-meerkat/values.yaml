@@ -83,12 +83,20 @@ livenessProbe:
     port: http
   initialDelaySeconds: 10
   periodSeconds: 30
+  # /health runs a real store query (the CRD store list) — the K8s default
+  # 1s probe timeout fails it on a loaded store (the CrashLoop the kyverno
+  # gate fixture caught: the health endpoint answered slower than 1s under
+  # collection load)
+  timeoutSeconds: 5
+  failureThreshold: 3
 readinessProbe:
   httpGet:
     path: /health
     port: http
   initialDelaySeconds: 5
   periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
 
 nodeSelector: {}
 tolerations: []

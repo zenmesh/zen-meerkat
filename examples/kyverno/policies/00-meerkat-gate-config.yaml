@@ -1,0 +1,26 @@
+# zen-meerkat exploitability gate — the ONE place to configure thresholds
+# and the fail posture. Everything else in this directory reads this.
+#
+# posture:
+#   closed (default, Leo's decision) — when meerkat data is unavailable or
+#     not fresh, pods are DENIED with an explicit message. "Closed" means
+#     closed on fresh data: the gate never guesses.
+#   open — when meerkat data is unavailable, pods are ADMITTED and the
+#     decision is recorded (fail-open). For teams that prefer availability.
+#
+# kev-cvss-threshold: deny when a CVE is in CISA KEV and its CVSS score is
+#   >= this value.
+# composite-threshold: deny when meerkat's composite risk score (CVSS x KEV
+#   x EPSS, 0-100) is >= this value, regardless of KEV status.
+#
+# Both tools do their own job here: Trivy finds the vulnerabilities,
+# zen-meerkat judges which are actively exploited, Kyverno enforces.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: meerkat-gate-config
+  namespace: zen-meerkat
+data:
+  posture: "closed"
+  kev-cvss-threshold: "9.0"
+  composite-threshold: "99"
