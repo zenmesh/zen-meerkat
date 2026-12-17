@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/zenmesh/zen-meerkat/internal/api"
 	"github.com/zenmesh/zen-meerkat/internal/cache"
+	"github.com/zenmesh/zen-meerkat/internal/cli"
 	"github.com/zenmesh/zen-meerkat/internal/collectors"
 	"github.com/zenmesh/zen-meerkat/internal/enrichers"
 	"github.com/zenmesh/zen-meerkat/internal/enrichment"
@@ -45,6 +46,12 @@ func main() {
 		case "threat-events":
 			// THE ZEN GRAMMAR (the 12-15 unified CLI): zen meerkat threat-events list|get
 			os.Exit(eventsCmdZen(os.Args[2:]))
+		case "kev":
+			// THE CLUSTER KEV REPORT (read-only client): Trivy scan reports
+			// in, zen-meerkat enrichment in, the actively-exploited subset
+			// out. Same binary on all three surfaces (standalone, the zen
+			// grammar, the kubectl plugin) — argv[0]-agnostic.
+			os.Exit(cli.KEVCmd(os.Args[2:]))
 		case "version":
 			fmt.Println("zen-meerkat", qualify.Generation())
 			os.Exit(0)
@@ -575,7 +582,7 @@ func completeZen(args []string) string {
 	if len(args) > 0 {
 		toComplete = args[len(args)-1]
 	}
-	resources := []string{"threat-events", "collectors", "health"}
+	resources := []string{"threat-events", "collectors", "health", "kev"}
 	verbs := []string{"list", "get"}
 	flags := []string{"--api", "--q", "--limit"}
 	var out []string

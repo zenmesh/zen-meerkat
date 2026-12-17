@@ -1,0 +1,52 @@
+# Krew plugin manifest — kubectl zen-meerkat kev list.
+# The plugin ships the SAME zen-meerkat binary (read-only client surface);
+# verify name absence in the krew-index before submitting (Leo's call —
+# the krew-index PR itself is not part of this change).
+apiVersion: krew.googlecontainertools.github.com/v1alpha2
+kind: Plugin
+metadata:
+  name: zen-meerkat
+spec:
+  version: v0.2.3
+  homepage: https://github.com/zenmesh/zen-meerkat
+  shortDescription: Cluster KEV report backed by zen-meerkat
+  description: |
+    Lists CVEs found in the cluster by Trivy Operator, enriched with
+    zen-meerkat observations (CISA KEV status, EPSS, composite risk score),
+    and prints the actively-exploited subset, ranked by composite score.
+
+    Read-only: reads VulnerabilityReport CRs and zen-meerkat data, writes
+    nothing anywhere. Requires Trivy Operator (the reports) and a reachable
+    zen-meerkat (the enrichment).
+  caveats: |
+    Requires Trivy Operator for the scan reports and a reachable zen-meerkat
+    for the enrichment. Read-only: nothing is written to the cluster.
+  platforms:
+  - selector:
+      matchLabels:
+        os: linux
+        arch: amd64
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.3/zen-meerkat_linux_amd64.tar.gz
+    sha256: REPLACE_AT_RELEASE
+    bin: zen-meerkat
+  - selector:
+      matchLabels:
+        os: linux
+        arch: arm64
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.3/zen-meerkat_linux_arm64.tar.gz
+    sha256: REPLACE_AT_RELEASE
+    bin: zen-meerkat
+  - selector:
+      matchLabels:
+        os: darwin
+        arch: amd64
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.3/zen-meerkat_darwin_amd64.tar.gz
+    sha256: REPLACE_AT_RELEASE
+    bin: zen-meerkat
+  - selector:
+      matchLabels:
+        os: darwin
+        arch: arm64
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.3/zen-meerkat_darwin_arm64.tar.gz
+    sha256: REPLACE_AT_RELEASE
+    bin: zen-meerkat
