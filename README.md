@@ -332,3 +332,30 @@ live-cluster evidence and is never presented as such.
 - [AUTHORITY.md](AUTHORITY.md) — what Meerkat is and is not (facts-only authority)
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — operations, qualification, building
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
+
+## One-command cluster KEV report
+
+```bash
+meerkat kev list          # or: zen meerkat kev list — or: kubectl zen-meerkat kev list
+```
+
+Walks every Trivy Operator VulnerabilityReport in the cluster, enriches the
+CVEs with zen-meerkat (CISA KEV status, EPSS, composite risk score), and
+prints the actively-exploited subset ranked by composite score:
+
+```
+CVE                CVSS   EPSS    SCORE  KEV SINCE              FIXED IN           WORKLOADS  NAMESPACES
+----------------------------------------------------------------------------------------------------------------------
+CVE-2022-0342      9.8    -       100.0  2022-02-15             1.1                2          2
+
+2 CVEs scanned · 1 KEV-listed · 8 namespaces scanned · 0 skipped · 2 Trivy reports · enrichment source: threatevent-crs · meerkat data: fresh
+```
+
+Read-only: nothing is written to the cluster or to meerkat. Requires Trivy
+Operator (the scan reports) and a reachable zen-meerkat (the enrichment —
+`--server URL`, the in-cluster Service discovery, or the ThreatEvent CRs as
+the offline fallback; the source used is always stated in the footer).
+Honest absence: no Trivy reports is reported as exactly that — never as "no
+vulnerabilities". `--fail-on-kev` turns the report into a CI gate (exit 1
+when a KEV CVE is present). The Kyverno enforcement companion:
+[examples/kyverno](examples/kyverno).
