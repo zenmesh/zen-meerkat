@@ -1,0 +1,38 @@
+# PREREQUISITE: Policy A matches Trivy scan reports to pods BY IMAGE DIGEST —
+# an unpinned image cannot be matched, so every container image must be
+# digest-pinned. (ValidatingPolicy, policies.kyverno.io/v1 — Kyverno >= 1.20
+# no longer executes the legacy kyverno.io/v1 policy kinds.)
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-digest-pinned-images
+spec:
+  validationActions:
+  - Deny
+  evaluation:
+    admission: true
+    background: true
+  matchConditions:
+  # infra namespaces install their own images — the gate never evaluates
+  # there (zen-meerkat's own pods are tag-pinned and the CEL http calls
+  # would error before zen-meerkat exists: the chicken-and-egg this guard
+  # exists to break)
+  - expression: >-
+      !['zen-meerkat', 'kyverno', 'trivy-operator', 'kube-system']
+        .exists(ns, ns == object.metadata.?namespace.orValue('default'))
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+  variables:
+  - name: allContainers
+    expression: >-
+      object.spec.?containers.orValue([]) + object.spec.?initContainers.orValue([])
+  validations:
+  - expression: >-
+      variables.allContainers.all(c, c.image.contains('@sha256:'))
+    message: >-
+      Images must be pinned by digest (image@sha256:...) so Trivy scan reports
+      can be matched to this pod exactly. Tag-only images are not admitted.

@@ -1,0 +1,112 @@
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: meerkat-exploitability-gate
+spec:
+  validationActions:
+  - Deny
+  failurePolicy: Fail
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+  matchConditions:
+  - name: skip-infra-namespaces
+    expression: >-
+      !['zen-meerkat', 'kyverno', 'trivy-operator', 'kube-system']
+        .exists(ns, ns == object.metadata.?namespace.orValue('default'))
+  variables:
+  - name: config
+    expression: >-
+      resource.Get("v1", "configmaps", "zen-meerkat", "meerkat-gate-config").data
+  - name: posture
+    expression: >-
+      variables.config.?posture.orValue('closed')
+  - name: freshWindow
+    expression: >-
+      duration(variables.config[?'fresh-window'].orValue('30m'))
+  - name: kevCvssThreshold
+    expression: >-
+      double(variables.config[?'kev-cvss-threshold'].orValue('9.0'))
+  - name: compositeThreshold
+    expression: >-
+      double(variables.config[?'composite-threshold'].orValue('90'))
+  - name: allContainers
+    expression: >-
+      object.spec.?containers.orValue([]) + object.spec.?initContainers.orValue([])
+  # the workload chain: Pod -> ReplicaSet (ownerRef) -> Deployment (the hash suffix stripped).
+  # Trivy Operator names workload-scoped reports deploy-<deployment>-<container>; bare pods
+  # use pod-<pod>-<container>.
+  - name: replicaSetName
+    expression: >-
+      object.metadata.?ownerReferences.orValue([])
+        .filter(o, o.?kind.orValue('') == 'ReplicaSet')
+        .map(o, o.?name.orValue(''))[0]
+  - name: workloadName
+    expression: >-
+      variables.replicaSetName.size() > 11
+        ? variables.replicaSetName.substring(0, variables.replicaSetName.size() - 11)
+        : object.metadata.?name.orValue('')
+  - name: reportPrefix
+    expression: >-
+      object.metadata.?ownerReferences.orValue([])
+        .exists(o, o.?kind.orValue('') == 'ReplicaSet') ? 'deploy-' : 'pod-'
+  - name: reportNames
+    expression: >-
+      variables.allContainers.map(c,
+        variables.reportPrefix +
+        (variables.reportPrefix == 'deploy-' ? variables.workloadName : object.metadata.?name.orValue('')) +
+        '-' + c.name)
+  - name: reports
+    expression: >-
+      variables.reportNames.map(n,
+        resource.Get("aquasecurity.github.io/v1alpha1", "vulnerabilityreports", string(object.metadata.?namespace.orValue('default')), n))
+        .filter(r, type(r) != null_type)
+  - name: vulnerabilities
+    expression: >-
+      dyn(variables.reports.map(r, r.report.?vulnerabilities.orValue([])).flatten())
+  - name: cveIds
+    expression: >-
+      dyn(variables.vulnerabilities.map(v, v.?vulnerabilityID.orValue('')))
+  - name: enrichment
+    expression: >-
+      variables.cveIds.size() == 0 ? [] :
+        http.Post('http://zen-meerkat-zen-meerkat.zen-meerkat.svc.cluster.local:8080/api/v1/enrich/cves',
+          {'cves': variables.cveIds},
+          {'Content-Type': 'application/json'}).?enriched.orValue([])
+  - name: fresh
+    expression: >-
+      http.Get('http://zen-meerkat-zen-meerkat.zen-meerkat.svc.cluster.local:8080/api/v1/collectors/status')
+        .?runs.orValue([])
+        .filter(r, timestamp(r.?completed_at.orValue('1970-01-01T00:00:00Z')) > time.now() - variables.freshWindow)
+        .exists(r, r.?status.orValue('failed') == 'success')
+  - name: verdicts
+    expression: >-
+      variables.enrichment.filter(e,
+        (e.?is_kev.orValue(false) && e.?cvss.orValue(0.0) >= variables.kevCvssThreshold)
+        || e.?risk_score.orValue(0.0) >= variables.compositeThreshold)
+  validations:
+  - expression: >-
+      variables.fresh || variables.posture == 'open'
+    message: >-
+      Denied by the fail-closed posture: zen-meerkat's collector observations
+      are stale or absent and meerkat-gate-config posture=closed — the gate
+      never judges on stale data. Restore fresh zen-meerkat runs, or set
+      posture=open in meerkat-gate-config to admit while observations are
+      stale (the gap is then recorded, not enforced).
+  - expression: >-
+      variables.verdicts.size() == 0
+    messageExpression: >-
+      'Denied: zen-meerkat classifies CVE(s) in this pod as actively exploited
+      or above the risk threshold — Kyverno enforces; zen-meerkat only reports
+      observations. Judged: ' + json.marshal(variables.verdicts) + '. Thresholds:
+      KEV+CVSS >= ' + variables.config[?'kev-cvss-threshold'].orValue('9.0') +
+      ', composite >= ' + variables.config[?'composite-threshold'].orValue('90') +
+      ', posture: ' + variables.posture + '.'
