@@ -6,7 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
+### Fixed
+- **EPSS enrichment rebuilt on the per-CVE query path** (found by the
+  0.2.4 cluster validation): the bulk scores host moved
+  (epss.cyentia.com → epss.empiricalsecurity.com) and the new host refuses
+  every client, so the bulk fetch died silently on every deployment; the
+  fallback fetched the API's first id-ordered slice — an arbitrary CVE
+  window that covered effectively none of the CVEs consumers ask about —
+  and the enrich response presented the missing scores as `epss: 0`.
+  Enrichment now queries the FIRST API for exactly the requested CVEs
+  (`?cve=` lists, ≤100 per query); coverage is the answer set, never a
+  slice. A query failure keeps scores honestly unobserved.
+- **The enrich response's absence law**: `epss` is `null` when no EPSS
+  observation exists — never a measured zero. The wire distinguishes
+  "unobserved" from "0.0 observed" end to end (the API, the `kev list`
+  CLI's nil handling, the min-epss filter).
 ## [0.2.4] — 2026-12-18
 
 ### Fixed
@@ -26,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `kev list` CLI: the fallback reads the KEV-classified events by the
   honest label; the numeric score extraction accepts int64 and float64.
 
-## [Unreleased]
+## [0.2.4] — 2026-12-18
 ### Added
 - **Surface-registry conformance** (`c00c56f`): the unified operations law
   applied to this repo's operation table — unique names, method+path
