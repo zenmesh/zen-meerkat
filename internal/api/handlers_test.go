@@ -37,7 +37,6 @@ func (m *mockStore) GetByID(ctx context.Context, id string) (*models.ThreatEvent
 	return m.eventsByID[id], nil
 }
 
-
 func (m *mockStore) GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error) {
 	out := make(map[string]*models.ThreatEvent, len(ids))
 	for _, id := range ids {
