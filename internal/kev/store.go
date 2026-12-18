@@ -26,7 +26,7 @@ type Store struct {
 	cache         map[string]*KEVRecord // In-memory cache
 	lastLoad      time.Time
 	cacheTTL      time.Duration
-	catalogSource string                 // none | collector-produced | event-store
+	catalogSource string // none | collector-produced | event-store
 }
 
 // KEVRecord represents a KEV entry

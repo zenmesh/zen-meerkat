@@ -19,15 +19,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"runtime/debug"
 	"regexp"
+	"runtime/debug"
 	"sort"
 	"strings"
 
 	"github.com/zenmesh/zen-meerkat/internal/collectors"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
-	"github.com/zenmesh/zen-meerkat/internal/storage/crdstore"
 	"github.com/zenmesh/zen-meerkat/internal/qualreceipt"
+	"github.com/zenmesh/zen-meerkat/internal/storage/crdstore"
 )
 
 // Receipt is the qualification envelope (internal/qualreceipt — the
@@ -183,7 +183,6 @@ func APIBattery(t Transport) []Check {
 func Run(h http.Handler, environment string) Receipt {
 	return RunWith(muxTransport{h: h}, environment)
 }
-
 
 // collectorNameChecks validates that every registered collector source
 // produces a valid Kubernetes object name for its run rows (the PG-244
