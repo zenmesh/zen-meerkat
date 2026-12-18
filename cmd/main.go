@@ -146,8 +146,8 @@ func runServer() {
 	// deployments should set 127.0.0.1 addresses — see README security.
 	listenAddr := getEnv("LISTEN_ADDR", ":8080")
 	metricsAddr := getEnv("METRICS_LISTEN_ADDR", ":9090")
-	// Redis is OPTIONAL (owner decision 2026-12-09): an empty REDIS_URL
-	// runs the service with in-process caches only — no Redis is contacted.
+	// Redis is OPTIONAL by design: an empty REDIS_URL runs the service
+	// with in-process caches only — no Redis is contacted.
 	redisURL := getEnv("REDIS_URL", "")
 	redisPassword := getEnv("REDIS_PASSWORD", "")
 	// STORAGE MODE (STORAGE LAW): inside Kubernetes the durable store is

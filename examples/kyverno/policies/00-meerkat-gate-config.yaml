@@ -2,9 +2,10 @@
 # and the fail posture. Everything else in this directory reads this.
 #
 # posture:
-#   closed (default, Leo's decision) — when meerkat data is unavailable or
-#     not fresh, pods are DENIED with an explicit message. "Closed" means
-#     closed on fresh data: the gate never guesses.
+#   closed (default) — the security-first default: a gate that cannot see
+#     must not guess. When meerkat data is unavailable or not fresh, pods
+#     are DENIED with an explicit message. Teams preferring availability
+#     over strictness pick open.
 #   open — when meerkat data is unavailable, pods are ADMITTED and the
 #     decision is recorded (fail-open). For teams that prefer availability.
 #

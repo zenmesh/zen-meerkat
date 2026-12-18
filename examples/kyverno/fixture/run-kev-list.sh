@@ -22,9 +22,9 @@ setup)
   kind delete cluster --name meerkat-kev-cli --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true
   kind create cluster --name meerkat-kev-cli --kubeconfig "$KUBECONFIG" --wait 180s > /dev/null 2>&1
   kubectl apply -f 00-fixture-crd-vulnerabilityreport.yaml
-  # the chart's own CRDs, applied explicitly: another lane runs kind
-  # clusters concurrently and CRD installs have been observed to vanish —
-  # idempotent, and the fixture cannot run without them
+  # the chart's own CRDs, applied explicitly: concurrent kind clusters on
+  # one host have been observed to race CRD installs — idempotent, and the
+  # fixture cannot run without them
   kubectl apply -f ../../deploy/helm/zen-meerkat/crds/
   kubectl create namespace team-a
   kubectl create namespace team-b

@@ -7,8 +7,9 @@
 // by this copy verify identically to receipts minted by any other
 // implementation of the contract, before and after the decoupling.
 // Meerkat owns this implementation outright — the module has no zen-sdk
-// dependency (owner decision 2026-11-12, recorded in coordination/
-// OWNER-DECISIONS.md); the shared contract itself is NOT forked.
+// dependency (this repository is public while the SDK is private, so the
+// zero-dependency boundary is preserved); the shared contract itself is
+// NOT forked.
 package qualreceipt
 
 import (

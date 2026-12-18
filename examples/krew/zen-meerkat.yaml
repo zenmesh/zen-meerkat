@@ -1,7 +1,8 @@
 # Krew plugin manifest — kubectl zen-meerkat kev list.
-# The plugin ships the SAME zen-meerkat binary (read-only client surface);
-# verify name absence in the krew-index before submitting (Leo's call —
-# the krew-index PR itself is not part of this change).
+# The plugin ships the SAME zen-meerkat binary (read-only client surface).
+# The krew-index submission is a separate publication step from this
+# repository: verify the plugin name's absence in the index before
+# submitting it there.
 apiVersion: krew.googlecontainertools.github.com/v1alpha2
 kind: Plugin
 metadata:
