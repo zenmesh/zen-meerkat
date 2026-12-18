@@ -38,6 +38,11 @@ var EPSSAPIURL = "https://api.first.org/data/v1/epss"
 // is 100 rows; a filtered query of ≤100 ids returns in one request).
 const epssQueryBatchSize = 100
 
+// epssQueryConcurrency bounds the in-flight queries for one enrich batch
+// (a 1000-CVE request is 10 round-trips; sequential latency would blow
+// every consumer's client timeout).
+const epssQueryConcurrency = 4
+
 // maxEPSSResponseBytes bounds a query response (≤100 rows is a few KB;
 // anything beyond this is hostile or broken — bounded, not unbounded
 // trust in the source).
@@ -148,32 +153,63 @@ func (e *EPSSEnricher) EnrichBatch(ctx context.Context, cveIDs []string) (map[st
 		return result, nil
 	}
 
-	// Query the misses in sub-batches; merge what lands. The first
-	// failure is returned (the caller's observability warn fires) but the
-	// merged map still travels — partial truth beats none.
-	var firstErr error
+	// Slice the misses into sub-batches and query them with bounded
+	// concurrency; merge what lands. The first failure is returned (the
+	// caller's observability warn fires) but the merged map still travels
+	// — partial truth beats none.
+	batches := make([][]string, 0, (len(misses)+epssQueryBatchSize-1)/epssQueryBatchSize)
 	for start := 0; start < len(misses); start += epssQueryBatchSize {
 		end := start + epssQueryBatchSize
 		if end > len(misses) {
 			end = len(misses)
 		}
-		batch := misses[start:end]
-		fresh, err := e.queryBatch(ctx, batch)
-		if err != nil {
+		batches = append(batches, misses[start:end])
+	}
+
+	type queryOutcome struct {
+		fresh map[string]float64
+		err   error
+	}
+	sem := make(chan struct{}, epssQueryConcurrency)
+	outcomes := make(chan queryOutcome, len(batches))
+	for _, batch := range batches {
+		sem <- struct{}{}
+		go func(ids []string) {
+			defer func() { <-sem }()
+			fresh, err := e.queryBatch(ctx, ids)
+			outcomes <- queryOutcome{fresh: fresh, err: err}
+		}(batch)
+	}
+
+	merged := make(map[string]float64, len(misses))
+	var firstErr error
+	for range batches {
+		outcome := <-outcomes
+		if outcome.err != nil {
 			if firstErr == nil {
-				firstErr = err
+				firstErr = outcome.err
 			}
 			e.logger.Warn(ctx, "EPSS query failed; scores for those CVEs stay unobserved",
-				logging.Op("epss_query"), logging.String("error", err.Error()))
+				logging.Op("epss_query"), logging.String("error", outcome.err.Error()))
 			continue
 		}
-		e.mu.Lock()
-		for cveID, score := range fresh {
-			e.cache[cveID] = score
-			result[cveID] = score
+		for cveID, score := range outcome.fresh {
+			merged[cveID] = score
 		}
+	}
+
+	// One synchronized merge for the whole batch (the concurrent merges
+	// would thrash the lock and interleave lastFetch updates).
+	e.mu.Lock()
+	for cveID, score := range merged {
+		e.cache[cveID] = score
+	}
+	if len(merged) > 0 {
 		e.lastFetch = time.Now()
-		e.mu.Unlock()
+	}
+	e.mu.Unlock()
+	for cveID, score := range merged {
+		result[cveID] = score
 	}
 
 	return result, firstErr
