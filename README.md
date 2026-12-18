@@ -259,6 +259,11 @@ $ curl -s 'http://127.0.0.1:8080/api/v1/threat-events/search?q=log4j&limit=5'
 bounded by the page; only the returned `events` are (the window
 `offset..offset+limit` of the match set).
 
+The enrich response carries the same honesty: `epss` is `null` when no
+EPSS observation exists — never a measured zero — and `kev_catalog`
+names the entries count and the source so a consumer can check the
+catalog loaded before trusting `is_kev` verdicts.
+
 ## Qualification law
 
 `meerkat qualify` is the product-owned deterministic qualifier:

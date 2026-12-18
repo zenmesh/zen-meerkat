@@ -8,8 +8,11 @@ package enrichers
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,10 +20,10 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 )
 
-func TestEnricherConcurrentAccessWithRefresh(t *testing.T) {
-	// A slow JSON feed: the fetch takes long enough that concurrent
-	// requests overlap the refresh window. Serves ONE short page (2 < 100
-	// records = end of dataset), matching the paginated API shape.
+func TestEnricherConcurrentAccessWithQuery(t *testing.T) {
+	// A slow query endpoint: the fetch takes long enough that concurrent
+	// requests overlap. Serves the ?cve= filtered shape (the rows for
+	// exactly the requested ids).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(20 * time.Millisecond)
 		w.Header().Set("Content-Type", "application/json")
@@ -33,9 +36,6 @@ func TestEnricherConcurrentAccessWithRefresh(t *testing.T) {
 	old := EPSSAPIURL
 	EPSSAPIURL = srv.URL
 	defer func() { EPSSAPIURL = old }()
-	oldBulk := EPSSBulkURL
-	EPSSBulkURL = srv.URL + "/bulk.csv"
-	defer func() { EPSSBulkURL = oldBulk }()
 
 	e := NewEPSSEnricher(logging.NewLogger("epss-race-test"))
 
@@ -63,9 +63,49 @@ func TestEnricherConcurrentAccessWithRefresh(t *testing.T) {
 		t.Fatalf("concurrent enrich failed: %v", err)
 	}
 
-	// The swap is atomic: the cache ends up holding the full fresh set.
+	// The merge is synchronized: the cache ends up holding the full set.
 	if n, _ := e.GetCacheStats(); n != 2 {
-		t.Fatalf("expected 2 cached records after refresh, got %d", n)
+		t.Fatalf("expected 2 cached records after the queries, got %d", n)
+	}
+}
+
+// The batched query path: >100 misses sub-batch into ≤100-id queries and
+// every requested CVE still gets asked for exactly once per batch.
+func TestEnrichBatchSubBatchesMisses(t *testing.T) {
+	var mu sync.Mutex
+	seen := []int{} // the id count per query
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cves := r.URL.Query().Get("cve")
+		n := len(strings.Split(cves, ","))
+		mu.Lock()
+		seen = append(seen, n)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"OK","total":` + strconv.Itoa(n) + `,"data":[]}`))
+	}))
+	defer srv.Close()
+
+	old := EPSSAPIURL
+	EPSSAPIURL = srv.URL
+	defer func() { EPSSAPIURL = old }()
+
+	e := NewEPSSEnricher(logging.NewLogger("epss-batch-test"))
+
+	ids := make([]string, 0, 250)
+	for i := 0; i < 250; i++ {
+		ids = append(ids, fmt.Sprintf("CVE-2024-%05d", i))
+	}
+	scores, err := e.EnrichBatch(context.Background(), ids)
+	if err != nil {
+		t.Fatalf("EnrichBatch failed: %v", err)
+	}
+	if len(scores) != 0 {
+		t.Fatalf("empty answers must stay empty, got %d", len(scores))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 3 || seen[0] != 100 || seen[1] != 100 || seen[2] != 50 {
+		t.Fatalf("sub-batches = %v, want [100 100 50]", seen)
 	}
 }
 

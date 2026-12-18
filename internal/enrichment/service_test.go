@@ -2,6 +2,8 @@ package enrichment
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -153,8 +155,8 @@ func TestService_EnrichCVEs_Success(t *testing.T) {
 	for _, cve := range enriched {
 		if cve.CVE == "CVE-2024-1234" {
 			foundCVE1 = true
-			if cve.EPSS != 0.75 {
-				t.Errorf("Expected EPSS 0.75, got %f", cve.EPSS)
+			if cve.EPSS == nil || *cve.EPSS != 0.75 {
+				t.Errorf("Expected EPSS 0.75, got %v", cve.EPSS)
 			}
 			if cve.IsKEV {
 				t.Error("CVE-2024-1234 should not be KEV")
@@ -213,6 +215,50 @@ func TestService_EnrichCVEs_EPSSError(t *testing.T) {
 	// Should still process CVEs without EPSS
 	if len(enriched) == 0 && len(notFound) == 0 {
 		t.Error("Expected some results even with EPSS error")
+	}
+}
+
+// THE ABSENCE LAW ON THE WIRE (the 2026-12-18 fix): no EPSS observation
+// marshals as null — never as a measured zero — so every consumer can
+// tell "unobserved" from "0.0 observed".
+func TestService_EnrichCVEs_AbsentEPSSMarshalsNull(t *testing.T) {
+	logger := logging.NewLogger("test")
+	policyEngine := policy.NewEngine(logger)
+
+	epssEnricher := &mockEPSSEnricher{
+		enrichBatchFunc: func(ctx context.Context, cveIDs []string) (map[string]float64, error) {
+			return map[string]float64{}, nil // nothing observed
+		},
+	}
+	kevStore := &mockKEVStore{
+		batchIsKEVFunc: func(ctx context.Context, cveIDs []string) map[string]*kev.KEVRecord {
+			result := make(map[string]*kev.KEVRecord)
+			for _, cveID := range cveIDs {
+				result[cveID] = &kev.KEVRecord{CVE: cveID, Vendor: "V", DateAdded: time.Now()}
+			}
+			return result
+		},
+	}
+	var events storage.ThreatEventStore
+	service := NewService(logger, epssEnricher, kevStore, events, policyEngine)
+
+	enriched, _, err := service.EnrichCVEs(context.Background(), []string{"CVE-2024-1234"})
+	if err != nil {
+		t.Fatalf("EnrichCVEs failed: %v", err)
+	}
+	if len(enriched) != 1 {
+		t.Fatalf("KEV membership alone must enrich, got %d", len(enriched))
+	}
+
+	out, err := json.Marshal(enriched[0])
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	if !strings.Contains(string(out), `"epss":null`) {
+		t.Errorf("absent EPSS must marshal as null, got %s", out)
+	}
+	if strings.Contains(string(out), `"epss":0`) {
+		t.Errorf("absent EPSS must never present as a measured zero, got %s", out)
 	}
 }
 

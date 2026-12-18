@@ -36,10 +36,13 @@ type Service struct {
 	policyEngine *policy.Engine
 }
 
-// EnrichedCVE represents an enriched CVE with EPSS, KEV, and metadata
+// EnrichedCVE represents an enriched CVE with EPSS, KEV, and metadata.
+// EPSS is a pointer on purpose: the meerkat absence law — no observation
+// marshals as null, never as a measured zero (a real 0.0 observation
+// marshals as 0; absence and zero stay distinguishable on the wire).
 type EnrichedCVE struct {
 	CVE            string                 `json:"cve"`
-	EPSS           float64                `json:"epss"`
+	EPSS           *float64               `json:"epss"`
 	EPSSPercentile float64                `json:"epss_percentile,omitempty"`
 	IsKEV          bool                   `json:"is_kev"`
 	KEVRecord      *kev.KEVRecord         `json:"kev_record,omitempty"`
@@ -111,9 +114,10 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 			CVE: cveID,
 		}
 
-		// EPSS score
+		// EPSS score — absence stays nil (null on the wire)
 		if epss, exists := epssScores[cveID]; exists {
-			enrichedCVE.EPSS = epss
+			v := epss
+			enrichedCVE.EPSS = &v
 		}
 
 		// KEV status
@@ -137,11 +141,16 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 			}
 		}
 
-		// Calculate risk score using policy engine
+		// Calculate risk score using policy engine (an unobserved EPSS
+		// scores as zero contribution — it never claims a measurement)
+		var epssScore float64
+		if enrichedCVE.EPSS != nil {
+			epssScore = *enrichedCVE.EPSS
+		}
 		threatEvent := &models.ThreatEvent{
 			ID:       cveID,
 			CVSS:     enrichedCVE.CVSS,
-			EPSS:     enrichedCVE.EPSS,
+			EPSS:     epssScore,
 			IsKEV:    enrichedCVE.IsKEV,
 			Severity: enrichedCVE.Severity,
 		}
@@ -154,7 +163,7 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 		}
 
 		// Only include if we have at least EPSS or KEV data
-		if enrichedCVE.EPSS > 0 || enrichedCVE.IsKEV || enrichedCVE.CVSS > 0 {
+		if (enrichedCVE.EPSS != nil && *enrichedCVE.EPSS > 0) || enrichedCVE.IsKEV || enrichedCVE.CVSS > 0 {
 			enriched = append(enriched, enrichedCVE)
 		} else {
 			notFound = append(notFound, cveID)
