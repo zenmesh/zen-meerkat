@@ -23,6 +23,10 @@ func (FixtureStore) GetByID(ctx context.Context, id string) (*models.ThreatEvent
 	return nil, nil // honest not-found
 }
 
+func (FixtureStore) GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error) {
+	return map[string]*models.ThreatEvent{}, nil // honest not-found, batched
+}
+
 func (FixtureStore) GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error) {
 	return []*models.ThreatEvent{}, nil
 }

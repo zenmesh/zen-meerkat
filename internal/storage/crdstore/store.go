@@ -297,6 +297,31 @@ func (s *Store) GetByID(ctx context.Context, id string) (*models.ThreatEvent, er
 	return toModel(*cr), nil
 }
 
+// GetByIDs resolves a batch of ids in ONE namespace-scoped list (the
+// interface law: never a per-id N+1 — that turned a 782-CVE enrich into
+// 782 sequential CRD GETs). Absent ids are honestly missing from the map.
+func (s *Store) GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error) {
+	if len(ids) == 0 {
+		return map[string]*models.ThreatEvent{}, nil
+	}
+	wanted := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		wanted[slug(id)] = struct{}{}
+	}
+	items, err := s.listEvents(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*models.ThreatEvent, len(ids))
+	for _, cr := range items {
+		if _, ok := wanted[cr.Name]; ok {
+			m := toModel(cr)
+			out[m.ID] = m
+		}
+	}
+	return out, nil
+}
+
 // GetBySeverity returns events with the given severity (label query).
 func (s *Store) GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error) {
 	items, err := s.listEvents(ctx, map[string]string{v1alpha1.LabelSeverity: strings.ToLower(severity)})

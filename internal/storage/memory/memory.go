@@ -66,6 +66,19 @@ func (s *Store) GetByID(ctx context.Context, id string) (*models.ThreatEvent, er
 	return ev, nil
 }
 
+// GetByIDs resolves the batch in one read-lock pass (never a per-id N+1).
+func (s *Store) GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]*models.ThreatEvent, len(ids))
+	for _, id := range ids {
+		if ev := s.byID[id]; ev != nil {
+			out[id] = ev
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

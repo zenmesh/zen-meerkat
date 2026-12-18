@@ -196,22 +196,21 @@ type cveMetadata struct {
 	Updated     time.Time
 }
 
-// getMetadataFromStore retrieves stored CVE metadata by id (the events
-// store is the contract; a missing id contributes no metadata).
+// getMetadataFromStore retrieves stored CVE metadata for the batch in ONE
+// store round-trip (the GetByIDs contract law — a per-id GetByID loop is
+// a client-side N+1 that made a large enrich crawl). A missing id
+// contributes no metadata.
 func (s *Service) getMetadataFromStore(ctx context.Context, cveIDs []string) (map[string]*cveMetadata, error) {
 	if len(cveIDs) == 0 || s.events == nil {
 		return nil, nil
 	}
 
-	metadata := make(map[string]*cveMetadata)
-	for _, cveID := range cveIDs {
-		ev, err := s.events.GetByID(ctx, cveID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to query metadata: %w", err)
-		}
-		if ev == nil {
-			continue
-		}
+	events, err := s.events.GetByIDs(ctx, cveIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query metadata: %w", err)
+	}
+	metadata := make(map[string]*cveMetadata, len(events))
+	for cveID, ev := range events {
 		metadata[cveID] = &cveMetadata{
 			CVSS:        ev.CVSS,
 			Severity:    ev.Severity,

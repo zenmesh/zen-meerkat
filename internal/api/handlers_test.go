@@ -37,6 +37,21 @@ func (m *mockStore) GetByID(ctx context.Context, id string) (*models.ThreatEvent
 	return m.eventsByID[id], nil
 }
 
+
+func (m *mockStore) GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error) {
+	out := make(map[string]*models.ThreatEvent, len(ids))
+	for _, id := range ids {
+		ev, err := m.GetByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ev != nil {
+			out[id] = ev
+		}
+	}
+	return out, nil
+}
+
 func (m *mockStore) GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error) {
 	if m.err != nil {
 		return nil, m.err
