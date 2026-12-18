@@ -27,7 +27,8 @@ fixture time: one KEV-critical (is_kev, CVSS ≥ 9) and one non-KEV critical.
 Two distinct image digests keep the digest-matched reports from
 cross-contaminating the pods.
 
-The `posture` stage RECORDS the observed CEL error semantics (the ticket's
-requirement): with meerkat down, `http.Get`/`http.Post` raise hard errors —
+The `posture` stage RECORDS the observed CEL error semantics (the
+fixture's own rule: capture what actually happens, never what is
+assumed): with meerkat down, `http.Get`/`http.Post` raise hard errors —
 the fixture captures what actually happens under the shipped
 `failurePolicy: Fail` and under the documented `Ignore` variant.

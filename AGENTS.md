@@ -31,3 +31,23 @@ grant. No feature may require it; unset `REDIS_URL` means never contacted.
 
 Operator interface only: commands, flags, endpoints, field names, limits.
 No internals beyond what this public repository already documents.
+
+## No internal process language on public surfaces
+
+This repository is public; internal process vocabulary never appears in
+code comments, YAML comments, docs, READMEs, or examples. Every artifact
+carries RATIONALE, not attribution:
+
+- No names of maintainers, reviewers, or anyone from the wider internal
+  workspace; no "owner decision", "per the ticket", "tranche", "lane",
+  "stop rule", "report-back", or references to internal coordination
+  documents or directories.
+- Replace WHO decided with WHY it is the way it is: "(X, someone's
+  decision)" becomes the reason X is the default — the constraint it
+  satisfies, the failure it prevents.
+- History stays in git history and the CHANGELOG's factual release
+  records; governance files (MAINTAINERS and similar) are where a name
+  legitimately belongs.
+- Every new comment/doc passes the same test before it lands: could a
+  first-time external reader understand it with zero internal context?
+  If not, rewrite it until they can.
