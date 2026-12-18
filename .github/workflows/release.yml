@@ -175,8 +175,9 @@ jobs:
           tar -xzf dist/zen-meerkat_linux_amd64.tar.gz -C /tmp/smoke
           /tmp/smoke/zen-meerkat version | grep -q "zen-meerkat"
           # the flag package prints usage to stderr and exits 2 on --help —
-          # assert the command surface exists, not the help exit code
-          /tmp/smoke/zen-meerkat kev list --help 2>&1 | grep -q 'all-namespaces'
+          # assert the command surface exists; neutralize the exit code
+          # before the pipe (pipefail would take it otherwise)
+          ( /tmp/smoke/zen-meerkat kev list --help 2>&1 || true ) | grep -q 'all-namespaces'
       - name: Attach the binaries to the release
         run: |
           set -euo pipefail
