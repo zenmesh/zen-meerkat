@@ -27,26 +27,26 @@ spec:
         os: linux
         arch: amd64
     uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.5/zen-meerkat_linux_amd64.tar.gz
-    sha256: REPLACE_AT_RELEASE
+    sha256: 0ca76582a4addbcffb1b17b8c18ba8fde174ca380719df61a041b55a9693fd4a
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: linux
         arch: arm64
     uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.5/zen-meerkat_linux_arm64.tar.gz
-    sha256: REPLACE_AT_RELEASE
+    sha256: 3160a68790f4c0d9a1d67785b84a3d974606fb95c0ca8a2fe16d17e6125eab78
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: darwin
         arch: amd64
     uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.5/zen-meerkat_darwin_amd64.tar.gz
-    sha256: REPLACE_AT_RELEASE
+    sha256: 7120429705d97b9c980c27ebc4e2fc238b2d595f540871d4316d406c008dad40
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: darwin
         arch: arm64
     uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.5/zen-meerkat_darwin_arm64.tar.gz
-    sha256: REPLACE_AT_RELEASE
+    sha256: 3cfc7eda70b28134e50323fa8e92056dd4a7c3d66232f9f84a6869095e377a1c
     bin: zen-meerkat
