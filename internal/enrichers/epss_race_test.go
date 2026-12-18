@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -103,10 +104,11 @@ func TestEnrichBatchSubBatchesMisses(t *testing.T) {
 		t.Fatalf("empty answers must stay empty, got %d", len(scores))
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if len(seen) != 3 || seen[0] != 100 || seen[1] != 100 || seen[2] != 50 {
-		t.Fatalf("sub-batches = %v, want [100 100 50]", seen)
+	sort.Ints(seen)
+	if len(seen) != 3 || seen[0] != 50 || seen[1] != 100 || seen[2] != 100 {
+		t.Fatalf("sub-batches = %v, want [50 100 100] (any order — the queries run concurrently)", seen)
 	}
+	mu.Unlock()
 }
 
 // LIVE-FEED REGRESSION (found 2026-11-13): the real FIRST.org API returns

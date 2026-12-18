@@ -504,7 +504,7 @@ func listNamespaces(client *kevClient, o kevOpts) ([]string, []SkippedNS) {
 // freshness from the same service.
 func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, Freshness, error) {
 	enrich := map[string]Enrichment{}
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 60 * time.Second}
 	for start := 0; start < len(findings); start += enrichBatchLimit {
 		end := start + enrichBatchLimit
 		if end > len(findings) {
@@ -532,11 +532,10 @@ func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, 
 			return nil, Freshness{}, derr
 		}
 		for _, e := range parsed.Enriched {
-			epss := e.EPSS
 			enrich[e.CVE] = Enrichment{
 				IsKEV:     e.IsKEV,
 				KEVSince:  kevDate(e.KEVRecord),
-				EPSS:      &epss,
+				EPSS:      e.EPSS, // nil = unobserved (null on the wire)
 				CVSS:      e.CVSS,
 				RiskScore: e.RiskScore,
 			}
@@ -551,9 +550,9 @@ func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, 
 }
 
 type enrichResponseEntry struct {
-	CVE       string  `json:"cve"`
-	EPSS      float64 `json:"epss"`
-	IsKEV     bool    `json:"is_kev"`
+	CVE       string   `json:"cve"`
+	EPSS      *float64 `json:"epss"` // null on the wire = no observation
+	IsKEV     bool     `json:"is_kev"`
 	KEVRecord *struct {
 		DateAdded string `json:"date_added"`
 	} `json:"kev_record,omitempty"`
