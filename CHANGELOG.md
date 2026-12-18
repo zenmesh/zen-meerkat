@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-18
+
+### Fixed
+- **THE KEV ENRICHMENT CATALOG (the PG-244 correctness fix)**: every
+  released chart (0.2.0–0.2.3) shipped a KEV store that never loaded —
+  the enrich returned `is_kev: false` for actively-exploited CVEs.
+  Disclosed plainly: **if you installed zen-meerkat 0.2.0–0.2.3 in
+  Kubernetes, your KEV enrichment has been silently incomplete**. The
+  catalog now loads from the collector's full CISA KEV fetch (1,850+
+  entries) instead of the deduplicated store events; the enrich response
+  carries `kev_catalog {entries, source}` so absence is checkable.
+- **The CISA_KEV collector run row**: the collector name's underscore made
+  its CollectorRun CR RFC 1123-invalid — the run row never recorded. The
+  name is sanitized at the single mint site (the canonical mapping).
+- The qualifier battery grew 30 → 33 checks (the collector run-name
+  validity gate); the in-container smoke asserts the pass and a floor.
+- The `kev list` CLI: the fallback reads the KEV-classified events by the
+  honest label; the numeric score extraction accepts int64 and float64.
+
+## [Unreleased]
 ### Added
 - **Surface-registry conformance** (`c00c56f`): the unified operations law
   applied to this repo's operation table — unique names, method+path

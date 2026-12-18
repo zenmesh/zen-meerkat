@@ -14,11 +14,11 @@ normalized, deduplicated, risk-scored, and served over a read-only HTTP API,
 MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage —
 **no database, no operator, no accounts**.
 
-![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 30-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
-*Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 30-check qualifier passing from inside the pod.*
+![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 33-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
+*Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 33-check qualifier passing from inside the pod.*
 
-**Status: 0.2.3, released (Apache-2.0).** The code is real and tested
-(deterministic qualifier, 30-check battery, adversarial injection probes,
+**Status: 0.2.4, released (Apache-2.0).** The code is real and tested
+(deterministic qualifier, 33-check battery, adversarial injection probes,
 contract-differential receipt law, live-feed-tested ingestion). Verify the
 qualifier receipt of the release you pull before relying on it — see
 [LIMITATIONS](#limitations-and-honest-scope) first.
@@ -72,7 +72,7 @@ $ go run ./cmd qualify --in-process
   "product": "zen-meerkat",
   "generation": "f7e4ea9…",
   "environment": "in-process",
-  "checks": [ … 30 checks … ],
+  "checks": [ … 33 checks … ],
   "pass": true
 }
 ```
@@ -107,13 +107,13 @@ no cluster, no databases, no Redis:
 
 ```console
 $ docker run --name meerkat --rm -p 127.0.0.1:8080:8080 \
-    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.3
+    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.4
 # startup logs the storage mode loudly:
 #   WARN No in-cluster identity: durable CRD storage unavailable —
 #   running with the IN-MEMORY store (events are lost on restart).
 $ curl -s localhost:8080/health | jq .status
 $ docker exec meerkat ./zen-meerkat qualify --api http://localhost:8080
-# exit 0 — the 30-check battery against the REAL running deployment
+# exit 0 — the 33-check battery against the REAL running deployment
 ```
 
 Add `-e COLLECTORS_ENABLED=true` to collect live feeds (a first cycle
@@ -148,7 +148,7 @@ and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.2.3 --namespace zen-meerkat --create-namespace
+  --version 0.2.4 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
@@ -263,7 +263,7 @@ bounded by the page; only the returned `events` are (the window
 
 `meerkat qualify` is the product-owned deterministic qualifier:
 
-- `--in-process` runs the 30-check battery (API battery + 27-probe injection
+- `--in-process` runs the 33-check battery (API battery + 3 API-semantic + 27-probe injection
   battery) against the REAL handlers over the fixture store — zero
   dependencies;
 - `--api URL` runs the same battery against a RUNNING deployment over HTTP;
@@ -305,7 +305,7 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Early 0.x**: 0.2.3 is current; expect API and storage changes between
+- **Early 0.x**: 0.2.4 is current; expect API and storage changes between
   0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
   [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the

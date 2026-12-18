@@ -68,10 +68,11 @@ currentness label FIRST: it is the truth about the feed, not the timestamp.
 
 ## Qualification
 
-The qualifier battery (30 checks) rides every receipt: the 3 API semantic
-checks plus the 27-probe injection battery (the 9 canonical PI-SC-001
-payloads asserted INERT across the real input boundaries under the
-differential baseline law). `--in-process` runs it with zero dependencies;
+The qualifier battery (33 checks) rides every receipt: the 3 API semantic
+checks, the 27-probe injection battery (the 9 canonical PI-SC-001 payloads
+asserted INERT across the real input boundaries under the differential
+baseline law), and the 3 collector run-name validity checks (the PG-244
+gate). `--in-process` runs it with zero dependencies;
 exit 1 on any check failure. The search boundary additionally carries a
 fuzz target (`FuzzSearchTerm`) seeded with the injection payloads.
 
