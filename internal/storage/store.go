@@ -40,6 +40,12 @@ type SearchFilter struct {
 type ThreatEventStore interface {
 	GetRecent(ctx context.Context, limit int) ([]*models.ThreatEvent, error)
 	GetByID(ctx context.Context, id string) (*models.ThreatEvent, error)
+	// GetByIDs resolves a batch of ids. LAW: one store round-trip for the
+	// whole batch — a per-id loop over GetByID is a client-side N+1 that
+	// turns a large enrich request into hundreds of sequential reads
+	// (found live: a 782-CVE enrich took >90s in 782 CRD GETs). Absent
+	// ids are simply missing from the map (the GetByID honesty, batched).
+	GetByIDs(ctx context.Context, ids []string) (map[string]*models.ThreatEvent, error)
 	GetBySeverity(ctx context.Context, severity string, limit int) ([]*models.ThreatEvent, error)
 	Search(ctx context.Context, f SearchFilter) ([]*models.ThreatEvent, int, error)
 	RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error
