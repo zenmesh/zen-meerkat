@@ -129,6 +129,62 @@ jobs:
             "ghcr.io/zenmesh/zen-meerkat@$DIGEST"
           echo "Signed (keyless): ghcr.io/zenmesh/zen-meerkat@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
+  binaries:
+    name: Plugin binaries — the 4 platform archives
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      # THE KREW CONTRACT: the plugin manifest (examples/krew/zen-meerkat.yaml)
+      # points at zen-meerkat_<os>_<arch>.tar.gz assets with the binary at the
+      # archive ROOT (bin: zen-meerkat). The 0.2.4 validation caught the
+      # release shipping no binaries at all — the manifest URIs would 404 for
+      # every krew user. -trimpath for reproducible builds; CGO off.
+      - name: Build the platform archives
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS="${platform%/*}"; GOARCH="${platform#*/}"
+            name="zen-meerkat_${GOOS}_${GOARCH}"
+            mkdir -p "dist/$name"
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+              go build -trimpath -ldflags '-s -w' -o "dist/$name/zen-meerkat" ./cmd
+            tar -czf "dist/$name.tar.gz" -C "dist/$name" zen-meerkat
+          done
+          cd dist
+          sha256sum zen-meerkat_*.tar.gz > checksums.txt
+          ls -l
+      - name: Smoke the local-platform archive
+        run: |
+          set -euo pipefail
+          tar -xzf dist/zen-meerkat_linux_amd64.tar.gz -C /tmp/smoke
+          /tmp/smoke/zen-meerkat version | grep -q "zen-meerkat"
+          /tmp/smoke/zen-meerkat kev list --help >/dev/null
+      - name: Attach the binaries to the release
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" \
+            dist/zen-meerkat_linux_amd64.tar.gz \
+            dist/zen-meerkat_linux_arm64.tar.gz \
+            dist/zen-meerkat_darwin_amd64.tar.gz \
+            dist/zen-meerkat_darwin_arm64.tar.gz \
+            dist/checksums.txt
+          echo "Plugin archives + checksums attached" >> "$GITHUB_STEP_SUMMARY"
+
   chart:
     name: Chart — bind, sign-verify chain, publish, Artifact Hub, release
     needs: image
@@ -226,7 +282,7 @@ jobs:
           set -euo pipefail
           GO_DIRECTIVE="$(awk '$1 == "go" {print $2}' go.mod)"
           BASE_DIGEST="$(awk '/^ARG BUILDER_IMAGE=/ {print $2}' Dockerfile | tr -d '"')"
-          printf '## Zen Meerkat %s\n\nImage: `ghcr.io/zenmesh/zen-meerkat@%s`\n\nChart: `oci://ghcr.io/zenmesh/charts/zen-meerkat` version `%s`\n\nBuilder: Go %s (go.mod); builder base image digest `%s`\n\n## Verify (anonymous, no clone needed)\n\n```bash\ndocker run --rm ghcr.io/zenmesh/zen-meerkat:%s version\n# -> prints the tagged commit (generation == release provenance)\ndocker run --rm ghcr.io/zenmesh/zen-meerkat:%s qualify --in-process\n# -> exit 0, "pass": true, 30 checks (zero dependencies, no network)\n\ncosign verify \\\n  --certificate-identity-regexp \x27^https://github\\.com/zenmesh/zen-meerkat/\x27 \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n  ghcr.io/zenmesh/zen-meerkat@%s\n```\n\nIndependent Apache-2.0 threat-intelligence service. This is a 0.x release; review the repository security guidance before exposing anything beyond a cluster.\n' "$VERSION" "$IMAGE_DIGEST" "$VERSION" "$GO_DIRECTIVE" "$BASE_DIGEST" "$VERSION" "$VERSION" "$IMAGE_DIGEST" > /tmp/notes.md
+          printf '## Zen Meerkat %s\n\nImage: `ghcr.io/zenmesh/zen-meerkat@%s`\n\nChart: `oci://ghcr.io/zenmesh/charts/zen-meerkat` version `%s`\n\nBuilder: Go %s (go.mod); builder base image digest `%s`\n\n## Verify (anonymous, no clone needed)\n\n```bash\ndocker run --rm ghcr.io/zenmesh/zen-meerkat:%s version\n# -> prints the tagged commit (generation == release provenance)\ndocker run --rm ghcr.io/zenmesh/zen-meerkat:%s qualify --in-process\n# -> exit 0, "pass": true (zero dependencies, no network; assert pass — the check count grows honestly)\n\ncosign verify \\\n  --certificate-identity-regexp \x27^https://github\\.com/zenmesh/zen-meerkat/\x27 \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n  ghcr.io/zenmesh/zen-meerkat@%s\n```\n\nIndependent Apache-2.0 threat-intelligence service. This is a 0.x release; review the repository security guidance before exposing anything beyond a cluster.\n' "$VERSION" "$IMAGE_DIGEST" "$VERSION" "$GO_DIRECTIVE" "$BASE_DIGEST" "$VERSION" "$VERSION" "$IMAGE_DIGEST" > /tmp/notes.md
           # THE RELEASE BODY CARRIES THE CHANGELOG SECTION: a breaking change
           # recorded in CHANGELOG.md reaches the release page structurally —
           # the generator reads the version's section instead of remembering

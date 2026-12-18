@@ -79,7 +79,7 @@ setup)
   KUBECONFIG="$KUBECONFIG" KUBECONFIG="$KUBECONFIG" helm upgrade --install zen-meerkat ../../deploy/helm/zen-meerkat \
     --namespace $NS_GATE \
     --set collectors.enabled=true \
-    --set image.tag=0.2.3 \
+    --set image.tag=0.2.4 \
     --wait --timeout 420s > /tmp/meerkat-helm.log 2>&1
   if ! wait_rollout $NS_GATE zen-meerkat-zen-meerkat; then
     tail -6 /tmp/meerkat-helm.log; echo "FATAL: meerkat install failed"; exit 1

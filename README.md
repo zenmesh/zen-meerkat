@@ -17,7 +17,7 @@ MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage —
 ![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 33-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
 *Real terminal recording (~22s): a disposable kind cluster with the chart installed from source — the **`meerkat.zen-mesh.io` CRDs and least-privilege RBAC**, threat events stored as `ThreatEvent` resources, **real feed data** (NVD, CISA KEV, GitHub Security Advisories, EPSS) flowing into the CRD store — with typed commands and live outputs: the stored CRs, health, a live KEV search, enrichment of a real CISA KEV entry, and the deterministic 33-check qualifier passing from inside the pod.*
 
-**Status: 0.2.4, released (Apache-2.0).** The code is real and tested
+**Status: 0.2.5, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 33-check battery, adversarial injection probes,
 contract-differential receipt law, live-feed-tested ingestion). Verify the
 qualifier receipt of the release you pull before relying on it — see
@@ -107,7 +107,7 @@ no cluster, no databases, no Redis:
 
 ```console
 $ docker run --name meerkat --rm -p 127.0.0.1:8080:8080 \
-    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.4
+    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.5
 # startup logs the storage mode loudly:
 #   WARN No in-cluster identity: durable CRD storage unavailable —
 #   running with the IN-MEMORY store (events are lost on restart).
@@ -148,7 +148,7 @@ and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.2.4 --namespace zen-meerkat --create-namespace
+  --version 0.2.5 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
@@ -310,7 +310,7 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Early 0.x**: 0.2.4 is current; expect API and storage changes between
+- **Early 0.x**: 0.2.5 is current; expect API and storage changes between
   0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
   [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the

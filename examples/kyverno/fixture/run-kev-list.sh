@@ -32,7 +32,7 @@ setup)
 
   say "2. zen-meerkat (chart from source, live feeds)"
   KUBECONFIG="$KUBECONFIG" helm upgrade --install zen-meerkat ../../deploy/helm/zen-meerkat \
-    --namespace zen-meerkat --set image.tag=0.2.3 \
+    --namespace zen-meerkat --set image.tag=0.2.4 \
     --set collectors.enabled=true \
     --wait --timeout 420s > /dev/null 2>&1
   kubectl -n zen-meerkat rollout status deploy/zen-meerkat-zen-meerkat --timeout=420s
