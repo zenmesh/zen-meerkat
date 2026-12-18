@@ -264,6 +264,26 @@ EPSS observation exists — never a measured zero — and `kev_catalog`
 names the entries count and the source so a consumer can check the
 catalog loaded before trusting `is_kev` verdicts.
 
+## Verify this release
+
+One command, anonymously — no account, no clone:
+
+```bash
+scripts/verify-release.sh 0.2.6           # human-readable summary
+scripts/verify-release.sh 0.2.6 --json    # machine-readable (per-check pass/fail)
+```
+
+The released artifacts prove themselves: archive hashes against
+`checksums.txt`, the chart archive against its published sha256, the
+image digest the tag resolves to against the digest pinned in the
+release notes, the keyless signature (identity constrained to this
+repository's release workflow), the SPDX SBOM attestation bound to the
+image digest, and the source commit the release was built from.
+
+Exit 0 only when every check passed. A missing tool (cosign, for
+example) is reported as PARTIAL with the skipped checks named — absence
+of a check is never a pass.
+
 ## Qualification law
 
 `zen-meerkat qualify` is the product-owned deterministic qualifier:
