@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] — 2026-12-18
+
+### Fixed
+- **The plugin archives carry the LICENSE** (found by the krew-index
+  submission): the index validator installs each archive and refuses one
+  that does not extract a license file ("could not find license file
+  among [zen-meerkat]"). Every platform tarball now ships LICENSE beside
+  the binary; the release smoke asserts it.
+
 ## [0.2.5] — 2026-12-18
 ### Fixed
 - **EPSS enrichment rebuilt on the per-CVE query path** (found by the

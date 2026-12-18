@@ -163,7 +163,12 @@ jobs:
             mkdir -p "dist/$name"
             CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
               go build -trimpath -ldflags '-s -w' -o "dist/$name/zen-meerkat" ./cmd
-            tar -czf "dist/$name.tar.gz" -C "dist/$name" zen-meerkat
+            # THE KREW PACKAGING LAW: the plugin archives must extract a
+            # LICENSE — the index validator refuses a license-less archive
+            # ("could not find license file among [...]", found live on the
+            # v0.2.5 submission)
+            cp LICENSE "dist/$name/LICENSE"
+            tar -czf "dist/$name.tar.gz" -C "dist/$name" zen-meerkat LICENSE
           done
           cd dist
           sha256sum zen-meerkat_*.tar.gz > checksums.txt
@@ -171,6 +176,7 @@ jobs:
       - name: Smoke the local-platform archive
         run: |
           set -euo pipefail
+          tar -tzf dist/zen-meerkat_linux_amd64.tar.gz | grep -qx 'LICENSE'
           mkdir -p /tmp/smoke
           tar -xzf dist/zen-meerkat_linux_amd64.tar.gz -C /tmp/smoke
           /tmp/smoke/zen-meerkat version | grep -q "zen-meerkat"
