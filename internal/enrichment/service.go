@@ -21,6 +21,10 @@ type EPSSEnricherInterface interface {
 // KEVStoreInterface defines the interface for KEV lookups
 type KEVStoreInterface interface {
 	BatchIsKEV(ctx context.Context, cveIDs []string) map[string]*kev.KEVRecord
+	// CatalogStats exposes the catalog state: a zero count means the
+	// KEV store never loaded — is_kev: false from an unloaded catalog is
+	// "unknown", not "not in KEV" (the meerkat absence law).
+	CatalogStats() (int, string)
 }
 
 // Service provides CVE enrichment with EPSS and KEV data
@@ -163,6 +167,13 @@ func (s *Service) EnrichCVEs(ctx context.Context, cveIDs []string) ([]EnrichedCV
 		logging.Int("not_found", len(notFound)))
 
 	return enriched, notFound, nil
+}
+
+// KevCatalogStats exposes the KEV catalog state for the API response (the
+// PG-244 honesty: the consumer checks the catalog before trusting the
+// KEV verdicts).
+func (s *Service) KevCatalogStats() (int, string) {
+	return s.kevStore.CatalogStats()
 }
 
 // cveMetadata represents metadata from threat_events table

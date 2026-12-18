@@ -1,6 +1,8 @@
 package collectors
 
 import (
+	"sync"
+
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zenmesh/zen-meerkat/internal/httpclient"
+	"github.com/zenmesh/zen-meerkat/internal/kev"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 )
@@ -21,6 +24,29 @@ var (
 type CISAKEVCollector struct {
 	logger     *logging.Logger
 	httpClient *httpclient.HardenedHTTPClient
+	// lastCatalog carries the FULL fetched catalog (all entries, before the
+	// recent-additions filter) for the enrichment catalog: the KEV store's
+	// authoritative source must see every KEV, not only the last 7 days.
+	lastCatalog []kev.KEVRecord
+	catalogMu   sync.RWMutex
+}
+
+// CatalogProvider is the optional capability of collectors that fetch a
+// FULL enrichment catalog (all entries, before any event-surface filter):
+// the runner hands it to the enrichment KEV store after each successful
+// collection (the PG-244 wiring).
+type CatalogProvider interface {
+	FullCatalog() []kev.KEVRecord
+}
+
+// FullCatalog returns the complete last-fetched catalog as enrichment
+// records (the optional CatalogProvider capability).
+func (c *CISAKEVCollector) FullCatalog() []kev.KEVRecord {
+	c.catalogMu.RLock()
+	defer c.catalogMu.RUnlock()
+	out := make([]kev.KEVRecord, len(c.lastCatalog))
+	copy(out, c.lastCatalog)
+	return out
 }
 
 // NewCISAKEVCollector creates a new CISA KEV collector
@@ -87,17 +113,38 @@ func (c *CISAKEVCollector) Collect(ctx context.Context) ([]*models.ThreatEvent, 
 		logging.Int("count", catalog.Count),
 		logging.String("version", catalog.CatalogVersion))
 
-	// Only return KEVs added in last 7 days (reduce noise)
+	// the FULL catalog for the enrichment store: every entry, before the
+	// recent-additions filter (the filter shapes the EVENT surface only —
+	// the enrichment catalog must see all of KEV, PG-244)
+	records := make([]kev.KEVRecord, 0, len(catalog.Vulnerabilities))
+	for _, entry := range catalog.Vulnerabilities {
+		dateAdded, perr := time.Parse("2006-01-02", entry.DateAdded)
+		_ = perr
+		records = append(records, kev.KEVRecord{
+			CVE:            entry.CVEID,
+			Vendor:         entry.VendorProject,
+			Product:        entry.Product,
+			Description:    entry.ShortDescription,
+			DateAdded:      dateAdded,
+			RequiredAction: entry.RequiredAction,
+		})
+	}
+	c.catalogMu.Lock()
+	c.lastCatalog = records
+	c.catalogMu.Unlock()
+
+	// Only return KEVs added in last 7 days (reduce noise — the EVENT
+	// surface; the enrichment catalog keeps the full set above)
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	events := make([]*models.ThreatEvent, 0)
 
-	for _, kev := range catalog.Vulnerabilities {
-		dateAdded, err := time.Parse("2006-01-02", kev.DateAdded)
+	for _, entry := range catalog.Vulnerabilities {
+		dateAdded, err := time.Parse("2006-01-02", entry.DateAdded)
 		if err != nil || dateAdded.Before(cutoff) {
 			continue
 		}
 
-		event := c.convertToThreatEvent(kev, catalog.DateReleased)
+		event := c.convertToThreatEvent(entry, catalog.DateReleased)
 		events = append(events, event)
 	}
 

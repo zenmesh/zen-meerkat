@@ -305,7 +305,7 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Early 0.x**: 0.2.0 is current; expect API and storage changes between
+- **Early 0.x**: 0.2.3 is current; expect API and storage changes between
   0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
   [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the
