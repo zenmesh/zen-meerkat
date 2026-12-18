@@ -27,7 +27,7 @@ the build on any HIGH/CRITICAL finding with an available fix.
 docker run --rm ghcr.io/zenmesh/zen-meerkat:<version> version
 # prints the tagged commit — generation == release provenance
 docker run --rm ghcr.io/zenmesh/zen-meerkat:<version> qualify --in-process
-# exit 0, "pass": true, 30 checks (zero dependencies, no network)
+# exit 0, "pass": true, 33 checks (zero dependencies, no network)
 
 cosign verify \
   --certificate-identity-regexp '^https://github\.com/zenmesh/zen-meerkat/' \
