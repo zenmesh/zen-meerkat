@@ -32,6 +32,26 @@ grant. No feature may require it; unset `REDIS_URL` means never contacted.
 Operator interface only: commands, flags, endpoints, field names, limits.
 No internals beyond what this public repository already documents.
 
+## The naming law — prefix on surfaces, underscore only in the filename
+
+Anything that lands on PATH or in kubectl's plugin namespace carries the
+full prefix: `zen-meerkat`, `zen-cleaner`, and the same shape for future
+products. The short token (`zen meerkat kev list`) belongs ONLY inside
+the `zen` dispatcher's grammar — never as a standalone binary or
+documentation lead.
+
+Kubectl plugin filenames use the underscore (`kubectl-zen_meerkat` is
+the correct `bin:`/filename form); kubectl maps underscores in plugin
+filenames to dashes in invocation, so the user-facing invocation is
+ALWAYS written `kubectl zen-meerkat kev list`. Documentation leads with
+the full prefixed binary (`zen-meerkat kev list`) — a bare `meerkat`
+command form is not a surface and never appears in public docs.
+Metric names (`zen_meerkat_*`, if any) follow the Prometheus naming law
+and are part of the published metric API.
+
+Do not "fix" the underscore filename in a future sweep — this law is
+the record of why it is correct.
+
 ## No internal process language on public surfaces
 
 This repository is public; internal process vocabulary never appears in

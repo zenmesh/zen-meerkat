@@ -1,5 +1,5 @@
 #!/bin/bash
-# THE KEV LIST FIXTURE — the acceptance run for `meerkat kev list`.
+# THE KEV LIST FIXTURE — the acceptance run for `zen-meerkat kev list`.
 #
 # Seeds Trivy VulnerabilityReports across TWO namespaces with a shared
 # KEV CVE (one CVE in multiple workloads), starts zen-meerkat, and runs
