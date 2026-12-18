@@ -19,11 +19,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"runtime/debug"
 	"sort"
 	"strings"
 
+	"github.com/zenmesh/zen-meerkat/internal/collectors"
+	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/qualreceipt"
+	"github.com/zenmesh/zen-meerkat/internal/storage/crdstore"
 )
 
 // Receipt is the qualification envelope (internal/qualreceipt — the
@@ -180,11 +184,37 @@ func Run(h http.Handler, environment string) Receipt {
 	return RunWith(muxTransport{h: h}, environment)
 }
 
+// collectorNameChecks validates that every registered collector source
+// produces a valid Kubernetes object name for its run rows (the PG-244
+// gate: CISA_KEV's underscore produced run-cisa_kev-... which the API
+// server refused, silently zeroing the KEV accounting).
+func collectorNameChecks() []Check {
+	registry := collectors.NewRegistry()
+	registry.Register(collectors.NewNVDCollector(logging.NewLogger("qualify"), ""))
+	registry.Register(collectors.NewCISAKEVCollector(logging.NewLogger("qualify")))
+	registry.Register(collectors.NewGitHubCollector(logging.NewLogger("qualify"), ""))
+
+	rfc1123 := regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+	all := registry.GetAll()
+	checks := make([]Check, 0, len(all)+1)
+	for _, collector := range all {
+		name := crdstore.CollectorRunName(collector.Name(), 42)
+		pass := rfc1123.MatchString(name)
+		checks = append(checks, Check{
+			Name:   "collector_run_name_valid_" + strings.ToLower(strings.ReplaceAll(collector.Name(), "_", "-")),
+			Pass:   pass,
+			Detail: fmt.Sprintf("run-row name %q from collector %q", name, collector.Name()),
+		})
+	}
+	return checks
+}
+
 // RunWith assembles the receipt over any transport.
 func RunWith(t Transport, environment string) Receipt {
 	checks := APIBattery(t)
 	injChecks, _ := InjectionBattery(t)
 	checks = append(checks, injChecks...)
+	checks = append(checks, collectorNameChecks()...)
 	pass := true
 	for _, c := range checks {
 		if !c.Pass {

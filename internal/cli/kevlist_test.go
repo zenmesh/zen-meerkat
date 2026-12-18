@@ -17,6 +17,14 @@ func vulnReport(namespace, name, kind, workload, container string, vulns map[str
 			"score":           score,
 			"fixedVersion":    "1.1",
 		})
+		// the dynamic client decodes integral JSON numbers as int64 — the
+		// same CVE with an integral score must extract identically
+		list = append(list, map[string]interface{}{
+			"vulnerabilityID": id + "-INTEGRAL",
+			"severity":        "CRITICAL",
+			"score":           int64(score * 10),
+			"fixedVersion":    "1.2",
+		})
 	}
 	rep := unstructured.Unstructured{}
 	rep.SetAPIVersion("aquasecurity.github.io/v1alpha1")
@@ -47,13 +55,17 @@ func TestExtractObservationsDeduplicatesAcrossWorkloads(t *testing.T) {
 			map[string]float64{"CVE-KEV-1": 9.8, "CVE-KEV-2": 7.4}),
 	}
 	got := ExtractObservations(reports)
-	if len(got) != 3 {
-		t.Fatalf("observations = %d rows, want 3 distinct CVEs", len(got))
+	if len(got) != 6 {
+		t.Fatalf("observations = %d rows, want 6 distinct CVEs (each also carries the integral-score variant)", len(got))
+	}
+	if byIDCheck(got, "CVE-KEV-1-INTEGRAL").CVSS != 98.0 {
+		t.Errorf("the integral-score variant CVSS = %v, want 98.0 (int64 extraction)", byIDCheck(got, "CVE-KEV-1-INTEGRAL").CVSS)
 	}
 	byID := map[string]KevFinding{}
 	for _, f := range got {
 		byID[f.CVE] = f
 	}
+	_ = byID
 	kev1 := byID["CVE-KEV-1"]
 	if len(kev1.Workloads) != 3 {
 		t.Errorf("CVE-KEV-1 workloads = %d, want 3 (deduplicated across pods)", len(kev1.Workloads))
@@ -155,4 +167,13 @@ func contains(s, sub string) bool {
 		}
 		return false
 	})()
+}
+
+func byIDCheck(got []KevFinding, cve string) KevFinding {
+	for _, f := range got {
+		if f.CVE == cve {
+			return f
+		}
+	}
+	return KevFinding{}
 }

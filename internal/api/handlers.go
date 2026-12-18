@@ -257,10 +257,20 @@ func (h *Handler) EnrichCVEs(w http.ResponseWriter, r *http.Request) {
 
 	observability.EnrichmentRequestsTotal.WithLabelValues("success").Inc()
 
+	// THE KEV CATALOG STATE rides the response (the PG-244 honesty): a
+	// zero-count catalog means the KEV store never loaded — is_kev: false
+	// in this response is "unknown", not "not in KEV". The consumer checks
+	// this before trusting the KEV verdicts.
+	kevEntries, kevSource := h.enrichmentService.KevCatalogStats()
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"enriched":  enriched,
 		"not_found": notFound,
 		"count":     len(enriched),
+		"kev_catalog": map[string]interface{}{
+			"entries": kevEntries,
+			"source":  kevSource,
+		},
 	})
 }

@@ -360,10 +360,45 @@ func (s *Store) Search(ctx context.Context, f storage.SearchFilter) ([]*models.T
 
 // RecordCollectorRun appends a collection-cycle receipt as a CollectorRun
 // resource (append-only history; the name carries the monotonic clock).
+// collectorRunName maps a collector's name to a valid Kubernetes object
+// name: lower-cased, underscores and any other illegal character mapped to
+// '-' (RFC 1123 subdomain). THE canonical mapping — every collector run
+// row goes through it (PG-244: CISA_KEV produced run-cisa_kev-... which
+// the API server refused, so the KEV collector's run accounting never
+// recorded).
+// CollectorRunName is the exported canonical mapping (the qualifier and
+// the drift tests consume the same function the mint site uses).
+func CollectorRunName(collectorName string, nano int64) string {
+	return collectorRunName(collectorName, nano)
+}
+
+func collectorRunName(collectorName string, nano int64) string {
+	safe := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			return r
+		case r >= 'A' && r <= 'Z':
+			return r + ('a' - 'A')
+		default:
+			return '-' // underscores, dots, and everything else: one dash
+		}
+	}, strings.ToLower(collectorName))
+	// collapse the separator runs and trim the edges: no consecutive dashes,
+	// no leading/trailing dashes (the RFC 1123 name-shape invariants)
+	for strings.Contains(safe, "--") {
+		safe = strings.ReplaceAll(safe, "--", "-")
+	}
+	safe = strings.Trim(safe, "-")
+	if safe == "" {
+		safe = "unknown"
+	}
+	return fmt.Sprintf("run-%s-%d", safe, nano)
+}
+
 func (s *Store) RecordCollectorRun(ctx context.Context, collectorName string, status string, eventsCollected, eventsStored int, durationMs int, errorMsg string) error {
 	cr := &v1alpha1.CollectorRun{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("run-%s-%d", strings.ToLower(collectorName), time.Now().UnixNano()),
+			Name:      collectorRunName(collectorName, time.Now().UnixNano()),
 			Namespace: s.namespace,
 			Labels: map[string]string{
 				v1alpha1.LabelSource: strings.ToLower(collectorName),

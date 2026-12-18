@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-redis/redis/v8"
@@ -17,12 +19,14 @@ import (
 // Store provides fast KEV (Known Exploited Vulnerabilities) lookups from
 // the event store (source=CISA_KEV) — no SQL dependency.
 type Store struct {
-	logger      *logging.Logger
-	events      storage.ThreatEventStore
-	redisClient *redis.Client
-	cache       map[string]*KEVRecord // In-memory cache
-	lastLoad    time.Time
-	cacheTTL    time.Duration
+	logger        *logging.Logger
+	events        storage.ThreatEventStore
+	redisClient   *redis.Client
+	cacheMu       sync.RWMutex
+	cache         map[string]*KEVRecord // In-memory cache
+	lastLoad      time.Time
+	cacheTTL      time.Duration
+	catalogSource string // none | collector-produced | event-store
 }
 
 // KEVRecord represents a KEV entry
@@ -47,10 +51,49 @@ func NewStore(logger *logging.Logger, events storage.ThreatEventStore, redisClie
 	}
 }
 
+// ReplaceCatalog loads the FULL KEV catalog produced by the CISA_KEV
+// collector (its own API fetch — all entries, not only the recent
+// additions). This is the enrichment catalog's authoritative source: the
+// store events carry only the collector's recent-additions subset, so the
+// catalog must never be derived from them (the PG-244 lesson: an enrich
+// catalog built from the deduplicated events sees a fraction of KEV and
+// answers is_kev: false for actively-exploited CVEs).
+func (s *Store) ReplaceCatalog(records []KEVRecord) {
+	cache := make(map[string]*KEVRecord, len(records))
+	for i := range records {
+		r := records[i]
+		r.CVE = strings.ToUpper(strings.TrimSpace(r.CVE))
+		if r.CVE == "" {
+			continue
+		}
+		cache[r.CVE] = &r
+	}
+	s.cacheMu.Lock()
+	s.cache = cache
+	s.catalogSource = "collector-produced"
+	s.lastLoad = time.Now()
+	s.cacheMu.Unlock()
+	s.logger.Info(context.Background(), "KEV catalog replaced from the collector fetch",
+		logging.Op("load_kev"), logging.Int("entries", len(cache)))
+}
+
+// CatalogStats exposes the catalog state for the consumer-checkable
+// surfaces: a zero-count catalog means the KEV store never loaded —
+// is_kev: false from an unloaded catalog is "unknown", not "not in KEV"
+// (the meerkat absence law).
+func (s *Store) CatalogStats() (int, string) {
+	s.cacheMu.RLock()
+	defer s.cacheMu.RUnlock()
+	return len(s.cache), s.catalogSource
+}
+
 // IsKEV checks if a CVE is in the KEV catalog
 func (s *Store) IsKEV(ctx context.Context, cveID string) (bool, *KEVRecord) {
 	// Check in-memory cache first
-	if record, exists := s.cache[cveID]; exists {
+	s.cacheMu.RLock()
+	record, exists := s.cache[cveID]
+	s.cacheMu.RUnlock()
+	if exists {
 		return true, record
 	}
 
@@ -85,22 +128,33 @@ func (s *Store) BatchIsKEV(ctx context.Context, cveIDs []string) map[string]*KEV
 
 	result := make(map[string]*KEVRecord)
 
-	// Check each CVE
+	// Pass 1: the in-memory cache (read-locked)
+	s.cacheMu.RLock()
+	var redisMisses []string
 	for _, cveID := range cveIDs {
 		if record, exists := s.cache[cveID]; exists {
 			result[cveID] = record
 		} else if s.redisClient != nil {
-			// Try Redis
-			redisKey := fmt.Sprintf("kev:cve:%s", cveID)
-			val, err := s.redisClient.Get(ctx, redisKey).Result()
-			if err == nil && val != "" {
-				var record KEVRecord
-				if err := json.Unmarshal([]byte(val), &record); err == nil {
-					s.cache[cveID] = &record
-					result[cveID] = &record
-				}
-			}
+			redisMisses = append(redisMisses, cveID)
 		}
+	}
+	s.cacheMu.RUnlock()
+
+	// Pass 2: the Redis secondary cache for the misses (write-locked fills)
+	for _, cveID := range redisMisses {
+		redisKey := fmt.Sprintf("kev:cve:%s", cveID)
+		val, err := s.redisClient.Get(ctx, redisKey).Result()
+		if err != nil || val == "" {
+			continue
+		}
+		var record KEVRecord
+		if err := json.Unmarshal([]byte(val), &record); err != nil {
+			continue
+		}
+		s.cacheMu.Lock()
+		s.cache[cveID] = &record
+		s.cacheMu.Unlock()
+		result[cveID] = &record
 	}
 
 	return result
@@ -127,6 +181,7 @@ func (s *Store) ensureLoaded(ctx context.Context) {
 
 	newCache := make(map[string]*KEVRecord)
 	count := 0
+	s.catalogSource = "event-store"
 	for _, ev := range events {
 		record := KEVRecord{
 			CVE:         ev.ID,

@@ -319,7 +319,7 @@ func runServer() {
 	if !collectorsEnabled {
 		logger.Info(ctx, "Collectors disabled (COLLECTORS_ENABLED=false)", logging.Op("startup"))
 	} else {
-		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, eventStore, collectionTrigger, pollInterval)
+		go runCollectionLoop(ctx, logger, collectorRegistry, norm, policyEngine, cacheController, eventStore, kevStore, collectionTrigger, pollInterval)
 	}
 
 	// Wait for shutdown signal
@@ -345,23 +345,24 @@ func runServer() {
 func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
-	store storage.ThreatEventStore, trigger <-chan struct{}, intervalHours int) {
+	store storage.ThreatEventStore, kevStore *kev.Store,
+	trigger <-chan struct{}, intervalHours int) {
 
 	ticker := time.NewTicker(time.Duration(intervalHours) * time.Hour)
 	defer ticker.Stop()
 
 	// Run immediately on startup
-	runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+	runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store, kevStore)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store, kevStore)
 		case <-trigger:
 			logger.Info(ctx, "Collection triggered via API", logging.Op("collection"))
-			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store)
+			runCollection(ctx, logger, registry, norm, engine, cacheCtrl, store, kevStore)
 		}
 	}
 }
@@ -376,7 +377,7 @@ func runCollectionLoop(ctx context.Context, logger *logging.Logger,
 func runCollection(ctx context.Context, logger *logging.Logger,
 	registry *collectors.Registry, norm *normalizer.Normalizer,
 	engine *policy.Engine, cacheCtrl *cache.Controller,
-	store storage.ThreatEventStore) {
+	store storage.ThreatEventStore, kevStore *kev.Store) {
 
 	logger.Info(ctx, "Starting collection cycle...", logging.Op("collection"))
 	start := time.Now()
@@ -398,6 +399,15 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 			continue
 		}
 		allEvents = append(allEvents, events...)
+		// THE PG-244 WIRING: a collector that fetches a FULL enrichment
+		// catalog (the CISA_KEV feed: all entries, before the event-surface
+		// recent-additions filter) hands it to the KEV store — the enrich
+		// catalog must see every KEV, not only the last 7 days of additions.
+		if provider, ok := collector.(collectors.CatalogProvider); ok {
+			if records := provider.FullCatalog(); len(records) > 0 {
+				kevStore.ReplaceCatalog(records)
+			}
+		}
 		if rErr := store.RecordCollectorRun(ctx, collector.Name(), "success", len(events), 0, durationMs, ""); rErr != nil {
 			logger.Warn(ctx, "Failed to record collector run", logging.Op("collection"), logging.String("collector", collector.Name()), logging.String("error", rErr.Error()))
 		}

@@ -364,10 +364,17 @@ func ExtractObservations(reports []unstructured.Unstructured) []KevFinding {
 				continue
 			}
 			score := 0.0
-			if f, ok := vm["score"].(float64); ok {
+			// the dynamic client decodes integral JSON numbers as int64 —
+			// accept both (score: 10 vs score: 9.8)
+			switch f := vm["score"].(type) {
+			case float64:
 				score = f
-			} else if f, ok := nestedScore(vm); ok {
-				score = f
+			case int64:
+				score = float64(f)
+			default:
+				if f, ok := nestedScore(vm); ok {
+					score = f
+				}
 			}
 			fixed, _ := vm["fixedVersion"].(string)
 			a, exists := byCVE[id]
@@ -614,7 +621,9 @@ func enrichViaCRs(client *kevClient, findings []KevFinding) (map[string]Enrichme
 	}
 	list, err := client.dyn.Resource(meerkatGVR).
 		List(stdContext(), metav1.ListOptions{
-			LabelSelector: "meerkat.zen-mesh.io/source=cisa_kev",
+			// the KEV-classified events regardless of the storing collector:
+			// the dedup keeps them under the scanning collector's identity
+			LabelSelector: "meerkat.zen-mesh.io/kev=true",
 		})
 	if err != nil {
 		return nil, Freshness{}, err

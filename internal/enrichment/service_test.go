@@ -28,6 +28,10 @@ type mockKEVStore struct {
 	batchIsKEVFunc func(ctx context.Context, cveIDs []string) map[string]*kev.KEVRecord
 }
 
+func (m *mockKEVStore) CatalogStats() (int, string) {
+	return 0, "none"
+}
+
 func (m *mockKEVStore) BatchIsKEV(ctx context.Context, cveIDs []string) map[string]*kev.KEVRecord {
 	if m.batchIsKEVFunc != nil {
 		return m.batchIsKEVFunc(ctx, cveIDs)
