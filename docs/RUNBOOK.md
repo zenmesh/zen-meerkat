@@ -8,14 +8,14 @@ policy, remediation, or custody authority).
 ## Commands
 
 ```
-meerkat serve                        # the API + pollers (default when no args)
-meerkat qualify --api URL            # generation-bound qualification against a RUNNING instance
-meerkat qualify --in-process         # the same battery over the REAL handlers + the fixture store (zero deps)
+zen-meerkat serve                    # the API + pollers (default when no args)
+zen-meerkat qualify --api URL        # generation-bound qualification against a RUNNING instance
+zen-meerkat qualify --in-process     # the same battery over the REAL handlers + the fixture store (zero deps)
 zen meerkat threat-events list [--q TERM] [--limit N] # bounded read-only search over threat events (typed remote read; the ZEN GRAMMAR)
 zen meerkat kev list [-A] [-n NS] [--all] [--fail-on-kev] [--server URL]  # THE CLUSTER KEV REPORT: Trivy scan reports in, zen-meerkat-judged KEV subset out (read-only client over the kube API + the enrich API)
 zen meerkat threat-events get ID                     # one threat event by id
 meerkat events [--q TERM] [--limit N]                # the legacy aliases (compat; the same reads)
-meerkat version            # the build stamps the generation via -ldflags (see Building below)
+zen-meerkat version        # the build stamps the generation via -ldflags (see Building below)
 ```
 
 ## Configuration (environment)

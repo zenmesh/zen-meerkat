@@ -266,7 +266,7 @@ catalog loaded before trusting `is_kev` verdicts.
 
 ## Qualification law
 
-`meerkat qualify` is the product-owned deterministic qualifier:
+`zen-meerkat qualify` is the product-owned deterministic qualifier:
 
 - `--in-process` runs the 33-check battery (API battery + 3 API-semantic + 27-probe injection
   battery) against the REAL handlers over the fixture store — zero
@@ -341,7 +341,9 @@ live-cluster evidence and is never presented as such.
 ## One-command cluster KEV report
 
 ```bash
-meerkat kev list          # or: zen meerkat kev list — or: kubectl zen-meerkat kev list
+zen-meerkat kev list            # standalone — the same binary the chart runs
+zen meerkat kev list            # via the zen dispatcher
+kubectl zen-meerkat kev list    # the krew-installed kubectl plugin
 ```
 
 Walks every Trivy Operator VulnerabilityReport in the cluster, enriches the
