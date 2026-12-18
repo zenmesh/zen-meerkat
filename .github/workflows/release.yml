@@ -171,6 +171,7 @@ jobs:
       - name: Smoke the local-platform archive
         run: |
           set -euo pipefail
+          mkdir -p /tmp/smoke
           tar -xzf dist/zen-meerkat_linux_amd64.tar.gz -C /tmp/smoke
           /tmp/smoke/zen-meerkat version | grep -q "zen-meerkat"
           /tmp/smoke/zen-meerkat kev list --help >/dev/null
