@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7] — 2026-12-19
+
+### Added
+- **The one-command path: `kubectl zen-meerkat kev list` with just a
+  kubeconfig.** The plugin discovers the zen-meerkat Service by its chart
+  label (`app.kubernetes.io/name=zen-meerkat`; a name-contains fallback
+  covers non-helm installs) and reaches the API through the Kubernetes
+  API server's service-proxy subresource with the kubeconfig identity —
+  no port-forward, no `--server` in the common path. `--server` stays as
+  the explicit override; the ThreatEvent CR fallback stays; the footer
+  still names the source. Discovery failure names exactly what was
+  searched and the install command — absence is not a pass. RBAC
+  honesty: a forbidden Services list or services/proxy create says so
+  in-band and falls back to the CRs where readable. The README documents
+  the exact permissions the one-command path needs.
+
 ## [0.2.6] — 2026-12-18
 
 ### Fixed

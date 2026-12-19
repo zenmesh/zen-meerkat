@@ -17,7 +17,7 @@ MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage —
 ![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 33-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
 *Real terminal recording (~40s): a disposable kind cluster running Trivy Operator and zen-meerkat from the published chart (0.2.6). Trivy Operator scanned every workload and found **809 distinct CVEs**; zen-meerkat's collectors ran against the live NVD, CISA KEV and GitHub Advisory feeds. Typed commands, live outputs: the VulnerabilityReports, one command — `kubectl zen-meerkat kev list` — and its ranked table of the actively-exploited subset with the affected workloads and fixed-in versions, closing with the footer that names the enrichment source and the collector freshness. Cut from the recording (and disclosed here): the cluster, Trivy Operator and chart setup, and the several minutes of scan and collector waits. Nothing else is staged — every row and number is the live output of the released 0.2.6 binaries.*
 
-**Status: 0.2.6, released (Apache-2.0).** The code is real and tested
+**Status: 0.2.7, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 33-check battery, adversarial injection probes,
 contract-differential receipt law, live-feed-tested ingestion). Verify the
 qualifier receipt of the release you pull before relying on it — see
@@ -107,7 +107,7 @@ no cluster, no databases, no Redis:
 
 ```console
 $ docker run --name meerkat --rm -p 127.0.0.1:8080:8080 \
-    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.6
+    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.7
 # startup logs the storage mode loudly:
 #   WARN No in-cluster identity: durable CRD storage unavailable —
 #   running with the IN-MEMORY store (events are lost on restart).
@@ -148,7 +148,7 @@ and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.2.6 --namespace zen-meerkat --create-namespace
+  --version 0.2.7 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
@@ -269,8 +269,8 @@ catalog loaded before trusting `is_kev` verdicts.
 One command, anonymously — no account, no clone:
 
 ```bash
-scripts/verify-release.sh 0.2.6           # human-readable summary
-scripts/verify-release.sh 0.2.6 --json    # machine-readable (per-check pass/fail)
+scripts/verify-release.sh 0.2.7           # human-readable summary
+scripts/verify-release.sh 0.2.7 --json    # machine-readable (per-check pass/fail)
 ```
 
 The released artifacts prove themselves: archive hashes against
@@ -330,7 +330,7 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Early 0.x**: 0.2.6 is current; expect API and storage changes between
+- **Early 0.x**: 0.2.7 is current; expect API and storage changes between
   0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
   [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the
@@ -361,10 +361,22 @@ live-cluster evidence and is never presented as such.
 ## One-command cluster KEV report
 
 ```bash
-zen-meerkat kev list            # standalone — the same binary the chart runs
-zen meerkat kev list            # via the zen dispatcher
-kubectl zen-meerkat kev list    # the krew-installed kubectl plugin
+kubectl zen-meerkat kev list    # the one command — just your kubeconfig
 ```
+
+The plugin discovers the zen-meerkat Service by its chart label and
+reaches the API through the Kubernetes API server's service-proxy
+subresource with your kubeconfig identity — no port-forward, no flags.
+The same binary also runs standalone (`zen-meerkat kev list`) and
+through the zen dispatcher (`zen meerkat kev list`); `--server URL`
+overrides discovery for non-standard installs.
+
+The one-command path needs, on the zen-meerkat Service's namespace, the
+read identity to have: `services` `get`/`list`, and `create` on
+`services/proxy` (the API server forwards your request to the Service).
+Without those permissions the plugin says so in-band and falls back to
+reading the ThreatEvent CRs directly (needs `threatevents` read); the
+footer always names which source it used.
 
 Walks every Trivy Operator VulnerabilityReport in the cluster, enriches the
 CVEs with zen-meerkat (CISA KEV status, EPSS, composite risk score), and
