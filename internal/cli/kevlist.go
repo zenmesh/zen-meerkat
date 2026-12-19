@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	kubernetesscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
@@ -883,7 +884,12 @@ func buildMeerkatAPI(server string, client *kevClient) (meerkatAPI, error) {
 	if err != nil {
 		return nil, err
 	}
-	rc, rerr := rest.RESTClientFor(client.cfg)
+	// the proxy round-trips are AbsPath-only: the REST client needs the
+	// defaults a typed clientset normally provides
+	cfg := rest.CopyConfig(client.cfg)
+	cfg.GroupVersion = &schema.GroupVersion{}
+	cfg.NegotiatedSerializer = kubernetesscheme.Codecs.WithoutConversion()
+	rc, rerr := rest.RESTClientFor(cfg)
 	if rerr != nil {
 		return nil, rerr
 	}
