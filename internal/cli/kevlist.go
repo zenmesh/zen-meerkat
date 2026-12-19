@@ -730,10 +730,6 @@ func RenderTable(rep KevReport, verbose bool) string {
 
 func stdContext() context.Context { return context.Background() }
 
-func inCluster() bool {
-	return os.Getenv("KUBERNETES_SERVICE_HOST") != ""
-}
-
 // meerkatAPI is how the report client talks to a zen-meerkat API: direct
 // HTTP (--server, or the in-cluster ClusterIP case) or through the
 // Kubernetes API server's service-proxy subresource (the kubeconfig
