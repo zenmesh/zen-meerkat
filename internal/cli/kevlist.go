@@ -239,19 +239,22 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 		} else {
 			var crErr error
 			enrich, freshness, crErr = enrichViaCRs(client, observations)
-			if crErr != nil {
-				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the zen-meerkat API failed (%v) and no ThreatEvent CRs readable — install zen-meerkat or pass --server\n", callErr)
+			if crErr != nil || len(enrich) == 0 {
+				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the zen-meerkat API failed (%v) and the ThreatEvent CR fallback has nothing (%v) — install zen-meerkat or pass --server\n", callErr, crErr)
 				return ExitRemoteBad
 			}
 			source = "threatevent-crs (meerkat API failed: " + callErr.Error() + ")"
 		}
 	} else {
 		// discovery (or the explicit endpoint) failed: say exactly what was
-		// searched and why, and fall back to the CRs in-band
+		// searched and why, and fall back to the CRs in-band — but ONLY if
+		// the CRs actually hold data (zero CRs = no enrichment source at
+		// all = the honest exit-3, not a normal-looking empty report)
 		var crErr error
 		enrich, freshness, crErr = enrichViaCRs(client, observations)
-		if crErr != nil {
-			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: %v\nMEERKAT_UNREACHABLE: and no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server; the CR fallback needs read on threatevents + threatevents/meerkat\n", apiErr)
+		if crErr != nil || len(enrich) == 0 {
+			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: %v\n", apiErr)
+			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: and the ThreatEvent CR fallback has nothing (%v) — install zen-meerkat: helm install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat, or pass --server; the CR fallback needs read on threatevents\n", crErr)
 			return ExitRemoteBad
 		}
 		source = "threatevent-crs (" + apiErr.Error() + ")"
@@ -628,7 +631,14 @@ func enrichViaCRs(client *kevClient, findings []KevFinding) (map[string]Enrichme
 		}
 	}
 	if len(enrich) == 0 {
-		return nil, Freshness{Status: "unknown", Detail: "no CISA_KEV ThreatEvent CRs found"}, nil
+		// ZERO readable CISA_KEV CRs = the CR fallback has nothing to
+		// offer. Presenting that as a normal (unenriched) report is the
+		// absence-as-normal class: the caller turns it into the honest
+		// MEERKAT_UNREACHABLE + exit 3. (The distinction matters: CRs
+		// readable-but-empty happens when zen-meerkat is not installed —
+		// exactly the case the one-command acceptance demands exit 3.)
+		return nil, Freshness{Status: "unknown",
+			Detail: "no CISA_KEV ThreatEvent CRs found"}, fmt.Errorf("no CISA_KEV ThreatEvent CRs found (readable, count 0) — without zen-meerkat's API there is no enrichment source at all")
 	}
 	return enrich, Freshness{Status: "fresh", LatestRun: latest,
 		Detail: fmt.Sprintf("%d CISA_KEV-classified ThreatEvent CRs", len(enrich))}, nil
