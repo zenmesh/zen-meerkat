@@ -8,6 +8,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -19,10 +20,12 @@ import (
 	"strings"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/yaml"
 )
@@ -168,6 +171,7 @@ func KEVCmd(args []string) int {
 // kevClient bundles the dynamic client with the resolved kube context.
 type kevClient struct {
 	dyn dynamic.Interface
+	cfg *rest.Config
 }
 
 func newKevClient(kubeconfig, context string) (*kevClient, error) {
@@ -188,7 +192,7 @@ func newKevClient(kubeconfig, context string) (*kevClient, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &kevClient{dyn: dyn}, nil
+	return &kevClient{dyn: dyn, cfg: cfg}, nil
 }
 
 var vulnerabilityReportsGVR = schema.GroupVersionResource{
@@ -226,51 +230,30 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 	var source string
 	var enrich map[string]Enrichment
 	var freshness Freshness
-	if o.server != "" {
-		var apiErr error
-		enrich, freshness, apiErr = enrichViaAPI(o.server, observations)
-		source = "meerkat-api"
-		if apiErr != nil {
-			var crErr error
-			enrich, freshness, crErr = enrichViaCRs(client, observations)
-			if crErr != nil {
-				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: --server failed (%v) and no ThreatEvent CRs readable — install zen-meerkat or fix the endpoint\n", apiErr)
-				return ExitRemoteBad
-			}
-			source = "threatevent-crs (meerkat API failed: " + apiErr.Error() + ")"
-		}
-	} else if inCluster() {
-		srv, discErr := discoverMeerkatService(client)
-		if discErr == nil {
-			var apiErr error
-			enrich, freshness, apiErr = enrichViaAPI(srv, observations)
+	if api, apiErr := buildMeerkatAPI(o.server, client); apiErr == nil {
+		var callErr error
+		enrich, freshness, callErr = enrichViaAPI(api, observations)
+		if callErr == nil {
 			source = "meerkat-api"
-			if apiErr != nil {
-				var crErr error
-				enrich, freshness, crErr = enrichViaCRs(client, observations)
-				if crErr != nil {
-					_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the in-cluster meerkat Service failed (%v) and no ThreatEvent CRs readable\n", discErr)
-					return ExitRemoteBad
-				}
-				source = "threatevent-crs (meerkat API failed: " + apiErr.Error() + ")"
-			}
 		} else {
 			var crErr error
 			enrich, freshness, crErr = enrichViaCRs(client, observations)
 			if crErr != nil {
-				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no in-cluster meerkat Service discovered (%v) and no ThreatEvent CRs readable — install zen-meerkat or pass --server\n", discErr)
+				_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: the zen-meerkat API failed (%v) and no ThreatEvent CRs readable — install zen-meerkat or pass --server\n", callErr)
 				return ExitRemoteBad
 			}
-			source = "threatevent-crs"
+			source = "threatevent-crs (meerkat API failed: " + callErr.Error() + ")"
 		}
 	} else {
+		// discovery (or the explicit endpoint) failed: say exactly what was
+		// searched and why, and fall back to the CRs in-band
 		var crErr error
 		enrich, freshness, crErr = enrichViaCRs(client, observations)
 		if crErr != nil {
-			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
+			_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: %v\nMEERKAT_UNREACHABLE: and no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server; the CR fallback needs read on threatevents + threatevents/meerkat\n", apiErr)
 			return ExitRemoteBad
 		}
-		source = "threatevent-crs"
+		source = "threatevent-crs (" + apiErr.Error() + ")"
 	}
 	if len(observations) > 0 && len(enrich) == 0 && source == "" {
 		_, _ = fmt.Fprintf(stderr, "MEERKAT_UNREACHABLE: no meerkat API and no ThreatEvent CRs readable — install zen-meerkat (the helm chart) or pass --server\n")
@@ -502,9 +485,8 @@ func listNamespaces(client *kevClient, o kevOpts) ([]string, []SkippedNS) {
 // enrichViaAPI batches the CVE IDs to the zen-meerkat enrich endpoint
 // (≤1000 per call — the server's own batch bound) and reads the collector
 // freshness from the same service.
-func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, Freshness, error) {
+func enrichViaAPI(api meerkatAPI, findings []KevFinding) (map[string]Enrichment, Freshness, error) {
 	enrich := map[string]Enrichment{}
-	client := &http.Client{Timeout: 60 * time.Second}
 	for start := 0; start < len(findings); start += enrichBatchLimit {
 		end := start + enrichBatchLimit
 		if end > len(findings) {
@@ -515,18 +497,16 @@ func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, 
 			batch = append(batch, f.CVE)
 		}
 		body, _ := json.Marshal(map[string][]string{"cves": batch})
-		resp, err := client.Post(strings.TrimRight(server, "/")+"/api/v1/enrich/cves",
-			"application/json", strings.NewReader(string(body)))
+		code, out, err := api.post("/api/v1/enrich/cves", body)
 		if err != nil {
 			return nil, Freshness{}, err
 		}
 		parsed := struct {
 			Enriched []enrichResponseEntry `json:"enriched"`
 		}{}
-		derr := json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&parsed)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, Freshness{}, fmt.Errorf("meerkat returned %d", resp.StatusCode)
+		derr := json.Unmarshal(out, &parsed)
+		if code != http.StatusOK {
+			return nil, Freshness{}, fmt.Errorf("meerkat returned %d", code)
 		}
 		if derr != nil {
 			return nil, Freshness{}, derr
@@ -541,7 +521,7 @@ func enrichViaAPI(server string, findings []KevFinding) (map[string]Enrichment, 
 			}
 		}
 	}
-	freshness, ferr := fetchFreshness(server, client)
+	freshness, ferr := fetchFreshness(api)
 	if ferr != nil {
 		// the enrichment data still stands; the freshness degrades to unknown
 		freshness = Freshness{Status: "unknown", Detail: ferr.Error()}
@@ -572,12 +552,11 @@ func kevDate(record *struct {
 // fetchFreshness reads the collector run history and reduces it to a
 // freshness verdict: fresh = at least one successful run inside the
 // window; stale = runs exist but none recent+successful.
-func fetchFreshness(server string, client *http.Client) (Freshness, error) {
-	resp, err := client.Get(strings.TrimRight(server, "/") + "/api/v1/collectors/status")
+func fetchFreshness(api meerkatAPI) (Freshness, error) {
+	_, out, err := api.get("/api/v1/collectors/status")
 	if err != nil {
 		return Freshness{Status: "unknown", Detail: err.Error()}, err
 	}
-	defer func() { _ = resp.Body.Close() }()
 	parsed := struct {
 		Runs []struct {
 			CollectorName string `json:"collector_name"`
@@ -585,7 +564,7 @@ func fetchFreshness(server string, client *http.Client) (Freshness, error) {
 			CompletedAt   string `json:"completed_at"`
 		} `json:"runs"`
 	}{}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&parsed); err != nil {
+	if err := json.Unmarshal(out, &parsed); err != nil {
 		return Freshness{Status: "unknown", Detail: err.Error()}, err
 	}
 	cutoff := time.Now().Add(-defaultFresh)
@@ -755,38 +734,162 @@ func inCluster() bool {
 	return os.Getenv("KUBERNETES_SERVICE_HOST") != ""
 }
 
-// discoverMeerkatService finds an in-cluster zen-meerkat Service and
-// returns its API base URL (the ClusterIP form — reachable from anywhere
-// inside the cluster network).
-func discoverMeerkatService(client *kevClient) (string, error) {
-	svcGVR := schema.GroupVersionResource{Group: "", Version: "v1", Resource: "services"}
-	list, err := client.dyn.Resource(svcGVR).List(stdContext(), metav1.ListOptions{})
+// meerkatAPI is how the report client talks to a zen-meerkat API: direct
+// HTTP (--server, or the in-cluster ClusterIP case) or through the
+// Kubernetes API server's service-proxy subresource (the kubeconfig
+// identity authenticates to the API server; the API server forwards to
+// the Service — reachable from anywhere a kubeconfig reaches, no local
+// port-forward).
+type meerkatAPI interface {
+	post(path string, body []byte) (int, []byte, error)
+	get(path string) (int, []byte, error)
+}
+
+// directAPI talks straight to a zen-meerkat endpoint (--server).
+type directAPI struct {
+	base   string
+	client *http.Client
+}
+
+func (d directAPI) post(path string, body []byte) (int, []byte, error) {
+	resp, err := d.client.Post(strings.TrimRight(d.base, "/")+path, "application/json", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return 0, nil, err
 	}
-	for _, svc := range list.Items {
-		name := svc.GetName()
-		if !strings.Contains(name, "meerkat") {
-			continue
-		}
-		ip, found, _ := unstructured.NestedString(svc.Object, "spec", "clusterIP")
-		if !found || ip == "" || ip == "None" {
-			continue
-		}
-		port := int64(8080)
-		if ports, ok, _ := unstructured.NestedSlice(svc.Object, "spec", "ports"); ok {
-			for _, p := range ports {
-				pm, _ := p.(map[string]interface{})
-				if pm == nil {
-					continue
-				}
-				if target, ok := pm["port"].(int64); ok {
-					port = target
-					break
-				}
+	defer func() { _ = resp.Body.Close() }()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	return resp.StatusCode, out, err
+}
+
+func (d directAPI) get(path string) (int, []byte, error) {
+	resp, err := d.client.Get(strings.TrimRight(d.base, "/") + path)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return resp.StatusCode, out, err
+}
+
+// proxyAPI talks to zen-meerkat through the API server's service-proxy
+// subresource. The kubeconfig identity needs, on the Service's
+// namespace: get/list Services and create on services/proxy.
+type proxyAPI struct {
+	restClient rest.Interface
+	ns, svc    string
+	port       int
+}
+
+func (p proxyAPI) prefix() string {
+	return fmt.Sprintf("/api/v1/namespaces/%s/services/http:%s:%d/proxy", p.ns, p.svc, p.port)
+}
+
+func (p proxyAPI) post(path string, body []byte) (int, []byte, error) {
+	res := p.restClient.Post().AbsPath(p.prefix() + path).Body(body).Do(stdContext())
+	out, err := res.Raw()
+	code := 0
+	res.StatusCode(&code)
+	if err != nil {
+		return code, out, err
+	}
+	return code, out, nil
+}
+
+func (p proxyAPI) get(path string) (int, []byte, error) {
+	res := p.restClient.Get().AbsPath(p.prefix() + path).Do(stdContext())
+	out, err := res.Raw()
+	code := 0
+	res.StatusCode(&code)
+	if err != nil {
+		return code, out, err
+	}
+	return code, out, nil
+}
+
+// meerkatServiceNames is what discovery searches for, in order: the
+// chart's standard label first (helm charts set
+// app.kubernetes.io/name), then any Service whose name mentions
+// zen-meerkat.
+var meerkatServiceLabel = "app.kubernetes.io/name=zen-meerkat"
+
+// discoverMeerkatService finds the zen-meerkat Service in the namespaces
+// the kubeconfig identity can read, and returns where the service-proxy
+// subresource should point. The error names exactly what was searched —
+// absence is a report, not a shrug.
+func discoverMeerkatService(client *kevClient) (ns, svc string, port int, err error) {
+	svcGVR := schema.GroupVersionResource{Group: "", Version: "v1", Resource: "services"}
+
+	// pass 1: the chart label, cluster-wide (cheap and exact where the
+	// identity may list Services across namespaces)
+	list, lerr := client.dyn.Resource(svcGVR).List(stdContext(), metav1.ListOptions{LabelSelector: meerkatServiceLabel})
+	if lerr == nil {
+		for i := range list.Items {
+			s := &list.Items[i]
+			if p, ok := serviceHTTPPort(s); ok {
+				return s.GetNamespace(), s.GetName(), p, nil
 			}
 		}
-		return fmt.Sprintf("http://%s:%d", ip, port), nil
 	}
-	return "", fmt.Errorf("no zen-meerkat Service found in the cluster")
+
+	// pass 2: any Service whose name mentions zen-meerkat
+	list, err = client.dyn.Resource(svcGVR).List(stdContext(), metav1.ListOptions{})
+	if err != nil {
+		if apierrors.IsForbidden(err) {
+			return "", "", 0, fmt.Errorf("forbidden listing Services (the identity needs services list cluster-wide, or services get/list in zen-meerkat's namespace) — %w", err)
+		}
+		return "", "", 0, err
+	}
+	for i := range list.Items {
+		s := &list.Items[i]
+		name := s.GetName()
+		if !strings.Contains(name, "meerkat") && !strings.Contains(s.GetNamespace(), "meerkat") {
+			continue
+		}
+		if p, ok := serviceHTTPPort(s); ok {
+			return s.GetNamespace(), name, p, nil
+		}
+	}
+
+	if lerr != nil {
+		return "", "", 0, fmt.Errorf("no zen-meerkat Service found (the label search %q was forbidden; the name search across readable namespaces found nothing containing 'meerkat') — install zen-meerkat: helm install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat", meerkatServiceLabel)
+	}
+	return "", "", 0, fmt.Errorf("no zen-meerkat Service found (searched every readable namespace for the label %q and for names containing 'meerkat') — install zen-meerkat: helm install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat", meerkatServiceLabel)
+}
+
+// serviceHTTPPort reads the Service's HTTP port (the first numeric port;
+// zen-meerkat's API port is 8080 by chart default).
+func serviceHTTPPort(svc *unstructured.Unstructured) (int, bool) {
+	ports, ok, _ := unstructured.NestedSlice(svc.Object, "spec", "ports")
+	if !ok {
+		return 0, false
+	}
+	for _, p := range ports {
+		pm, _ := p.(map[string]interface{})
+		if pm == nil {
+			continue
+		}
+		if target, ok := pm["port"].(int64); ok && target > 0 {
+			return int(target), true
+		}
+	}
+	return 0, false
+}
+
+// buildMeerkatAPI resolves how the report client reaches zen-meerkat: the
+// explicit --server wins; otherwise the Service is discovered and reached
+// through the API server's proxy subresource with the kubeconfig
+// identity.
+func buildMeerkatAPI(server string, client *kevClient) (meerkatAPI, error) {
+	if server != "" {
+		return directAPI{base: server, client: &http.Client{Timeout: 60 * time.Second}}, nil
+	}
+	ns, svc, port, err := discoverMeerkatService(client)
+	if err != nil {
+		return nil, err
+	}
+	rc, rerr := rest.RESTClientFor(client.cfg)
+	if rerr != nil {
+		return nil, rerr
+	}
+	return proxyAPI{restClient: rc, ns: ns, svc: svc, port: port}, nil
 }

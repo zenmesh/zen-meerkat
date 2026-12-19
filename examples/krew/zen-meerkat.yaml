@@ -8,7 +8,7 @@ kind: Plugin
 metadata:
   name: zen-meerkat
 spec:
-  version: v0.2.6
+  version: v0.2.7
   homepage: https://github.com/zenmesh/zen-meerkat
   shortDescription: Cluster KEV report backed by zen-meerkat
   description: |
@@ -27,27 +27,27 @@ spec:
       matchLabels:
         os: linux
         arch: amd64
-    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.6/zen-meerkat_linux_amd64.tar.gz
-    sha256: cd86b53ad336f0a60eff82a7d9c7e64bed7c42e484cd7100aaabec4259466191
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.7/zen-meerkat_linux_amd64.tar.gz
+    sha256: REPLACE_AT_RELEASE
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: linux
         arch: arm64
-    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.6/zen-meerkat_linux_arm64.tar.gz
-    sha256: f2bfee491f1c62fcf18e8ad1e599bf170854ad19357642194d8d0129aca74fbe
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.7/zen-meerkat_linux_arm64.tar.gz
+    sha256: REPLACE_AT_RELEASE
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: darwin
         arch: amd64
-    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.6/zen-meerkat_darwin_amd64.tar.gz
-    sha256: 4867f08c2908256b5073e6e9137514f2275be4ad2b744ea62684e53863d8dc30
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.7/zen-meerkat_darwin_amd64.tar.gz
+    sha256: REPLACE_AT_RELEASE
     bin: zen-meerkat
   - selector:
       matchLabels:
         os: darwin
         arch: arm64
-    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.6/zen-meerkat_darwin_arm64.tar.gz
-    sha256: 9973d81ca33759161aefab546934839f1816f4d914fa91ae80663bd538c9fce5
+    uri: https://github.com/zenmesh/zen-meerkat/releases/download/v0.2.7/zen-meerkat_darwin_arm64.tar.gz
+    sha256: REPLACE_AT_RELEASE
     bin: zen-meerkat
