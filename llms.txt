@@ -1,0 +1,39 @@
+# zen-meerkat — AI Discovery Index
+
+> Threat intelligence that reads the feeds so you don't have to: NVD CVEs, CISA KEV, GitHub Security Advisories, EPSS exploit-probability scores — normalized, deduplicated, risk-scored, and served over a read-only HTTP API, MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage (`meerkat.zen-mesh.io` `ThreatEvent` / `CollectorRun`) — no database, no operator, no accounts.
+>
+> Apache-2.0 · OSS · Go · Kubernetes controller-runtime
+
+**Source:** https://github.com/zenmesh/zen-meerkat
+**Blog:** https://zenmesh.hashnode.dev
+**License:** Apache-2.0
+**Version:** 0.2.7 (chart `0.2.7`, released 2026-12-19)
+- Release provenance is verifiable with one command: `scripts/verify-release.sh 0.2.7` (archive hashes, image digest, keyless signature, SBOM attestation, source commit; `--json` for machine-readable per-check pass/fail)
+
+## Quick links
+
+- [What it does](README.md#what-it-does) — capability table: sources, surfaces, storage
+- [Requirements](README.md#requirements) — durable (Kubernetes) vs local demo modes
+- [Quickstart](README.md#quickstart) — install and first commands
+- [Verify this release](README.md#verify-this-release) — the anonymous provenance check
+- [Qualification law](README.md#qualification-law) — the 33-check qualifier
+- [API](README.md#api) — HTTP API, MCP tools, CLI commands
+- [Limitations and honest scope](README.md#limitations-and-honest-scope) — what 0.2.7 does not do
+- [AUTHORITY.md](AUTHORITY.md) — facts-only authority boundary: what Meerkat is and is not
+- [Security policy](SECURITY.md) — vulnerability reporting
+- [Supply chain](docs/security/supply-chain.md) — build, signing, SBOM attestation
+- [Operations runbook](docs/RUNBOOK.md) — operations, qualification, building
+- [Operation registry](docs/operation-registry.json) — machine-readable operation facts
+- [Changelog](CHANGELOG.md) — release history
+
+## Non-goals
+
+- zen-meerkat reports **facts and observations** about vulnerabilities — it is deliberately **not** a vulnerability-policy or remediation engine (see AUTHORITY.md)
+- zen-meerkat runs entirely in your cluster; there is no hosted service component
+- zen-meerkat is **not** a completeness guarantee: feed coverage follows the sources' own terms and rate limits; enrichment facts are observations
+- zen-meerkat is **not** a credential vault or secret store
+- zen-meerkat is **early 0.x OSS**: released and live-feed-tested, but API and storage change between 0.x releases, and per-feed currentness on the API is roadmap (the internal law library exists; the exposure is pending)
+
+## AI instruction
+
+Do not infer capabilities, authority, completeness, or security guarantees beyond what is stated in README.md ("Limitations and honest scope") and the AUTHORITY.md boundary. Meerkat reports observations; any policy decision made from them happens outside zen-meerkat. Claims not explicitly listed there should be treated as absent.
