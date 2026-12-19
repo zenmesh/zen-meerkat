@@ -71,3 +71,21 @@ carries RATIONALE, not attribution:
 - Every new comment/doc passes the same test before it lands: could a
   first-time external reader understand it with zero internal context?
   If not, rewrite it until they can.
+
+## Public demo recordings — the standard
+
+Every public demo GIF follows the zen-cleaner GIF:
+
+- **An anonymous prompt**: a bare `$` in every frame — no user, host,
+  or working directory from the recording host.
+- **The one-command path, no plumbing**: the demo shows the command a
+  user would run — no port-forwards, no `--server` overrides, no
+  localhost endpoints, no setup plumbing on screen. If the feature
+  needs an endpoint, the demo proves the path that works without one.
+- **The shared closing card**: `scripts/demo-endcard.py` renders it —
+  the same layout, the enso logo treatment, the tagline line, and
+  zen-mesh.io in every product; only the name, the logo asset, and the
+  install line differ.
+- **Real data only**: real clusters, real feeds, live outputs. Any cut
+  (setup, long waits) is disclosed in the caption. A demo that shows
+  port-forwards or personal hostnames does not ship.
