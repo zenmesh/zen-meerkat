@@ -15,6 +15,7 @@ import (
 
 	"github.com/zenmesh/zen-meerkat/internal/httpclient"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/observability"
 )
 
 // EPSSAPIURL is the FIRST.org EPSS API base. Enrichment queries the API
@@ -207,7 +208,9 @@ func (e *EPSSEnricher) EnrichBatch(ctx context.Context, cveIDs []string) (map[st
 	if len(merged) > 0 {
 		e.lastFetch = time.Now()
 	}
+	observability.EPSSCacheSize.Set(float64(len(e.cache)))
 	e.mu.Unlock()
+	observability.EPSSEnrichedTotal.Add(float64(len(merged)))
 	for cveID, score := range merged {
 		result[cveID] = score
 	}
@@ -234,6 +237,8 @@ func (e *EPSSEnricher) queryBatch(ctx context.Context, cveIDs []string) (map[str
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
+	fetchStart := time.Now()
+	defer func() { observability.EPSSFetchDurationSeconds.Observe(time.Since(fetchStart).Seconds()) }()
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "zen-meerkat/1.0")
 
