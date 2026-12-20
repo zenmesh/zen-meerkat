@@ -20,6 +20,7 @@ import (
 
 	"github.com/zenmesh/zen-meerkat/internal/logging"
 	"github.com/zenmesh/zen-meerkat/internal/models"
+	"github.com/zenmesh/zen-meerkat/internal/observability"
 	"github.com/zenmesh/zen-meerkat/internal/storage"
 	v1alpha1 "github.com/zenmesh/zen-meerkat/internal/storage/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -29,7 +30,6 @@ import (
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"github.com/zenmesh/zen-meerkat/internal/observability"
 )
 
 // maxRawDataBytes bounds the stored feed payload (bounded ingest: a
