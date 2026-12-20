@@ -1,0 +1,87 @@
+# zen-meerkat — example Prometheus alert rules
+#
+# These alerts assume the scrape job exposes zen-meerkat's :9090/metrics
+# endpoint. Adjust `for:` durations to your feed cadence (the default
+# collectors run on POLL_INTERVAL_HOURS; the KEV/EPSS feeds refresh daily).
+#
+# The freshness alert is the one that matters most: meerkat's value is the
+# JUDGMENT (KEV/EPSS enrichment), and judgment on stale feeds is not honest
+# judgment. Alert before the data goes stale, not after.
+
+groups:
+  - name: zen-meerkat.freshness
+    rules:
+      - alert: MeerkatCollectorFeedStale
+        expr: |
+          time() - meerkat_collector_last_run_timestamp_seconds{collector!~"all"} > 26 * 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "zen-meerkat collector {{ $labels.collector }} has not completed a run in over 26 hours"
+          description: "The {{ $labels.collector }} feed normally refreshes daily. Judgment (KEV/EPSS enrichment) on stale feeds is not honest judgment — check the collector logs and the feed source."
+
+      - alert: MeerkatCollectorFeedCritical
+        expr: |
+          time() - meerkat_collector_last_run_timestamp_seconds{collector!~"all"} > 50 * 3600
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "zen-meerkat collector {{ $labels.collector }} silent for 50+ hours"
+          description: "Two daily cycles missed. The enrichment thresholds (KEV ∧ CVSS, EPSS) are being evaluated against aging data."
+
+  - name: zen-meerkat.collection
+    rules:
+      - alert: MeerkatCollectorFailing
+        expr: |
+          increase(meerkat_collector_runs_total{status="failed"}[6h]) > 3
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "zen-meerkat collectors failing repeatedly"
+          description: "More than three failed collector runs in six hours. The status endpoint (GET /api/v1/collectors/status) names the failing feeds."
+
+      - alert: MeerkatAllCollectorsDown
+        expr: |
+          increase(meerkat_collector_runs_total{collector="all",status="failed"}[1h]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ALL zen-meerkat collectors failed in a cycle"
+          description: "A full collection cycle failed — no fresh threat intelligence is entering the store."
+
+  - name: zen-meerkat.threat-surface
+    rules:
+      - alert: MeerkatKEVCatalogChanged
+        expr: |
+          delta(meerkat_threat_events_kev_total[1h]) != 0
+        for: 0m
+        labels:
+          severity: info
+        annotations:
+          summary: "The CISA KEV catalog changed"
+          description: "The known-exploited-vulnerability count moved ({{ $value }} delta over the last hour). Worth a glance at what was added — KEV additions usually mean active exploitation in the wild."
+
+  - name: zen-meerkat.api
+    rules:
+      - alert: MeerkatAPIErrors
+        expr: |
+          rate(meerkat_api_requests_total{status=~"5.."}[15m]) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "zen-meerkat API error rate above 5%"
+          description: "The read-only API is returning server errors at a sustained rate."
+
+      - alert: MeerkatEnrichmentErrors
+        expr: |
+          increase(meerkat_enrichment_errors_total[30m]) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "CVE enrichment errors climbing"
+          description: "The enrichment path (EPSS/KEV lookup) is failing repeatedly — threat events will lack scores."

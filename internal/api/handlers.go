@@ -169,6 +169,11 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 			health.Collectors = collectors
 		}
 
+		if status == "healthy" {
+			observability.HealthCheckStatus.WithLabelValues("store").Set(1)
+		} else {
+			observability.HealthCheckStatus.WithLabelValues("store").Set(0)
+		}
 		healthStatus := &models.HealthStatus{
 			Status:     status,
 			Collectors: health.Collectors,

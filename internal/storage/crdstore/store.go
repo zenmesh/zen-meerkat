@@ -29,6 +29,7 @@ import (
 	k8stypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"github.com/zenmesh/zen-meerkat/internal/observability"
 )
 
 // maxRawDataBytes bounds the stored feed payload (bounded ingest: a
@@ -226,6 +227,18 @@ func (s *Store) upsert(ctx context.Context, cr client.Object) error {
 
 // listEvents lists threat events, optionally narrowed by a label selector.
 func (s *Store) listEvents(ctx context.Context, selector map[string]string) ([]v1alpha1.ThreatEvent, error) {
+	start := time.Now()
+	events, err := s.listEventsDo(ctx, selector)
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	observability.DatabaseQueriesTotal.WithLabelValues("list_events", status).Inc()
+	observability.DatabaseQueryDurationSeconds.WithLabelValues("list_events").Observe(time.Since(start).Seconds())
+	return events, err
+}
+
+func (s *Store) listEventsDo(ctx context.Context, selector map[string]string) ([]v1alpha1.ThreatEvent, error) {
 	list := &v1alpha1.ThreatEventList{}
 	opts := []client.ListOption{client.InNamespace(s.namespace)}
 	if len(selector) > 0 {

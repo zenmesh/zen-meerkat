@@ -192,4 +192,16 @@ var (
 		},
 		[]string{"component"},
 	)
+
+	// Collector freshness: the Unix timestamp of each collector's last
+	// completed run. Prometheus/Grafana freshness alerts compare
+	// time() - this value against the feed cadence — the alert that tells
+	// you the KEV/EPSS/NVD feeds have gone quiet BEFORE the data goes stale.
+	CollectorLastRunTimestampSeconds = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "meerkat_collector_last_run_timestamp_seconds",
+			Help: "Unix timestamp of the collector's last completed run",
+		},
+		[]string{"collector"},
+	)
 )

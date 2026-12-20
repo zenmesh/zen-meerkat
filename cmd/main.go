@@ -26,6 +26,7 @@ import (
 	"github.com/zenmesh/zen-meerkat/internal/mcp"
 	"github.com/zenmesh/zen-meerkat/internal/models"
 	"github.com/zenmesh/zen-meerkat/internal/normalizer"
+	"github.com/zenmesh/zen-meerkat/internal/observability"
 	"github.com/zenmesh/zen-meerkat/internal/policy"
 	"github.com/zenmesh/zen-meerkat/internal/qualify"
 	"github.com/zenmesh/zen-meerkat/internal/storage"
@@ -386,19 +387,28 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	var allEvents []*models.ThreatEvent
 	failedCollectors := make([]string, 0)
 	for _, collector := range registry.GetAll() {
+		collectorName := collector.Name()
 		cStart := time.Now()
 		events, err := collector.Collect(ctx)
 		durationMs := int(time.Since(cStart).Milliseconds())
+		durationSec := time.Since(cStart).Seconds()
 		if err != nil {
 			logger.Error(ctx, "Collector failed", err, logging.Op("collection"),
 				logging.String("collector", collector.Name()))
 			failedCollectors = append(failedCollectors, collector.Name())
+			observability.CollectorRunsTotal.WithLabelValues(collectorName, "failed").Inc()
+			observability.CollectorErrorsTotal.WithLabelValues(collectorName, "collector_error").Inc()
+			observability.CollectorLastRunTimestampSeconds.WithLabelValues(collectorName).SetToCurrentTime()
 			if rErr := store.RecordCollectorRun(ctx, collector.Name(), "failed", 0, 0, durationMs, err.Error()); rErr != nil {
 				logger.Warn(ctx, "Failed to record collector run", logging.Op("collection"), logging.String("collector", collector.Name()), logging.String("error", rErr.Error()))
 			}
 			continue
 		}
 		allEvents = append(allEvents, events...)
+		observability.CollectorRunsTotal.WithLabelValues(collectorName, "success").Inc()
+		observability.CollectorEventsCollected.WithLabelValues(collectorName).Add(float64(len(events)))
+		observability.CollectorDurationSeconds.WithLabelValues(collectorName).Observe(durationSec)
+		observability.CollectorLastRunTimestampSeconds.WithLabelValues(collectorName).SetToCurrentTime()
 		// THE PG-244 WIRING: a collector that fetches a FULL enrichment
 		// catalog (the CISA_KEV feed: all entries, before the event-surface
 		// recent-additions filter) hands it to the KEV store — the enrich
@@ -406,6 +416,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		if provider, ok := collector.(collectors.CatalogProvider); ok {
 			if records := provider.FullCatalog(); len(records) > 0 {
 				kevStore.ReplaceCatalog(records)
+				observability.ThreatEventsKEVTotal.Set(float64(len(records)))
 			}
 		}
 		if rErr := store.RecordCollectorRun(ctx, collector.Name(), "success", len(events), 0, durationMs, ""); rErr != nil {
@@ -419,6 +430,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		logger.Error(ctx, "Collection failed", err, logging.Op("collection"))
 		duration := time.Since(start)
 		_ = store.RecordCollectorRun(ctx, "all", "failed", 0, 0, int(duration.Milliseconds()), err.Error())
+		observability.CollectorRunsTotal.WithLabelValues("all", "failed").Inc()
 		return
 	}
 
@@ -426,6 +438,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		logger.Info(ctx, "No new events collected", logging.Op("collection"))
 		duration := time.Since(start)
 		_ = store.RecordCollectorRun(ctx, "all", "success", 0, 0, int(duration.Milliseconds()), "")
+		observability.CollectorRunsTotal.WithLabelValues("all", "success").Inc()
 		return
 	}
 
@@ -436,6 +449,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	if err != nil {
 		logger.Error(ctx, "Normalization failed", err, logging.Op("collection"))
 		duration := time.Since(start)
+		observability.CollectorRunsTotal.WithLabelValues("all", "partial").Inc()
 		_ = store.RecordCollectorRun(ctx, "all", "partial", len(events), 0, int(duration.Milliseconds()), err.Error())
 		return
 	}
@@ -447,8 +461,24 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 	if err := store.Store(ctx, normalized); err != nil {
 		logger.Error(ctx, "Storage failed", err, logging.Op("collection"))
 		duration := time.Since(start)
+		observability.CollectorRunsTotal.WithLabelValues("all", "partial").Inc()
 		_ = store.RecordCollectorRun(ctx, "all", "partial", len(events), len(normalized), int(duration.Milliseconds()), err.Error())
 		return
+	}
+
+	// THE STORED/SEVERITY GAUGES: per-cycle stored counts by source and
+	// severity — the Prometheus surface of what just landed in the store.
+	for _, event := range normalized {
+		observability.ThreatEventsStoredTotal.WithLabelValues(event.Source, event.Severity).Inc()
+	}
+	for _, sev := range []string{"critical", "high", "medium", "low", "info"} {
+		count := 0
+		for _, event := range normalized {
+			if event.Severity == sev {
+				count++
+			}
+		}
+		observability.ThreatEventsBySeverity.WithLabelValues(sev).Set(float64(count))
 	}
 
 	// Trigger cache invalidations
@@ -477,6 +507,7 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		aggregateDetail += fmt.Sprintf("%d cache invalidation error(s)", cacheErrors)
 	}
 
+	observability.CollectorRunsTotal.WithLabelValues("all", status).Inc()
 	_ = store.RecordCollectorRun(ctx, "all", status, len(events), len(normalized), int(duration.Milliseconds()), aggregateDetail)
 
 	logger.Info(ctx, "Collection cycle complete",
