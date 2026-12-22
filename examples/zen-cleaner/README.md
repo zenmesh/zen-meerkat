@@ -1,12 +1,13 @@
 # zen-meerkat + zen-cleaner — retention profiles for the CRD store (example)
 
-**What this is:** three ready-made [zen-cleaner](https://github.com/zenmesh/zen-cleaner)
+**What this is:** ready-made [zen-cleaner](https://github.com/zenmesh/zen-cleaner)
 policy profiles that bound the growth of zen-meerkat's CRD storage —
-`CollectorRun` history and aged `ThreatEvent` records — from age-only to
-risk-tiered. **What this is not:** a zen-meerkat feature. zen-meerkat is a
-facts-only service (see [AUTHORITY.md](../../AUTHORITY.md)) — it never
-deletes its own records. zen-cleaner does the pruning, under policies you
-review, dry-run first.
+`CollectorRun` history and `ThreatEvent` records — from age-only to
+risk-tiered, with every event window measured from **last sighting**.
+**What this is not:** a zen-meerkat feature. zen-meerkat is a facts-only
+service (see [AUTHORITY.md](../../AUTHORITY.md)) — it never deletes its
+own records. zen-cleaner does the pruning, under policies you review,
+dry-run first.
 
 ## What grows, and what does not
 
@@ -15,46 +16,77 @@ review, dry-run first.
 | `ThreatEvent` | **Idempotent upsert per advisory ID** (CVE-…/GHSA-…): a re-collected advisory updates its resource in place. The count grows with *distinct advisories*, not with collection cycles | Yes — the advisory corpus itself grows over time |
 | `CollectorRun` | **One record per collection cycle per collector**. At the default `POLL_INTERVAL_HOURS=1` with three collectors, that is ~72 records/day | Yes — always |
 
-## The built-in TTL hint
+## The clock matters: last-seen, not creation age
 
-Setting `MEERKAT_EVENT_TTL_SECONDS` (default `0` = off) stamps each stored
-`ThreatEvent` with a hint label:
+ThreatEvents are upserts — `metadata.creationTimestamp` is **first-seen**,
+and it never changes. A retention policy that measures creation age would
+eventually delete advisories that are still being collected every hour
+(KEV included), only for them to reappear next cycle with a new
+creation time and a gap in the record.
+
+zen-meerkat therefore stamps every stored `ThreatEvent` with an annotation
+the collector **refreshes on every upsert**:
 
 ```
-meerkat.zen-mesh.io/ttl-seconds: "<seconds>"
+meerkat.zen-mesh.io/last-seen-at: "<RFC3339 timestamp>"
 ```
 
-zen-meerkat **never acts on this label itself** — nothing in the service
-deletes records. The label is a machine-readable retention hint for a
-cleanup controller. zen-cleaner is that controller; profile 3 below
-implements the hint concretely, per risk class. (`CollectorRun` records
-carry no TTL label — bound them by age, profile 1.)
+The event profiles below key their windows off this annotation: an
+advisory still being fed never ages out; one the feed stops carrying
+ages out after its window. This is also the concrete form of the
+`MEERKAT_EVENT_TTL_SECONDS` retention hint (`meerkat.zen-mesh.io/ttl-seconds`,
+off by default — a hint label the service never acts on itself).
+
+**Fail closed by design:** a `ThreatEvent` without the annotation (a
+release that predates the stamp) is never collected by the event profiles
+— an inert policy beats a wrong deletion.
 
 ## The profiles
 
 | Profile | File | Shape |
 |---|---|---|
-| 1 — run-history bound | [`01-collector-run-history-30d.yaml`](01-collector-run-history-30d.yaml) | `CollectorRun` records older than 30 days |
-| 2 — flat event age | [`02-threat-events-age-90d.yaml`](02-threat-events-age-90d.yaml) | every `ThreatEvent` older than 90 days |
-| 3 — risk-tiered, KEV pinned | [`03-threat-events-risk-tiered.yaml`](03-threat-events-risk-tiered.yaml) | per-severity windows via mapped TTL; KEV-listed events excluded from deletion |
-| 4 — KEV window | [`04-threat-events-kev-window-365d.yaml`](04-threat-events-kev-window-365d.yaml) | a long, explicit window for KEV events (they are pinned by omission in profile 3) |
+| 1 — run-history bound | [`01-collector-run-history-30d.yaml`](01-collector-run-history-30d.yaml) | `CollectorRun` records older than 30 days (creation age — the right clock for per-cycle records) |
+| 2 — flat event bound | [`02-threat-events-age-90d.yaml`](02-threat-events-age-90d.yaml) | any `ThreatEvent` unseen for 90 days |
+| 3 — risk-tiered, KEV excluded | [`03-threat-events-risk-tiered.yaml`](03-threat-events-risk-tiered.yaml) | one policy per severity class (critical 180d → high 90d → medium 30d → low/unknown 14d, all since last sighting); KEV-listed events excluded from every policy |
+| 4 — KEV window | [`04-threat-events-kev-window-365d.yaml`](04-threat-events-kev-window-365d.yaml) | KEV events: an explicit 365-day window **since last sighting** (delisted/remediated advisories age out a year after the feed stops carrying them) |
 
 Severity windows in profile 3 (the label values are lowercase — the same
-values the `meerkat.zen-mesh.io/severity` label carries):
-
-| Severity | Window |
-|---|---|
-| `critical` | 180 days |
-| `high` | 90 days |
-| `medium` | 30 days |
-| `low`, `unknown` | 14 days |
-| missing label | 30 days (the policy `default`) |
+values the `meerkat.zen-mesh.io/severity` label carries). One policy per
+severity class instead of a single mapped-TTL policy: the mapped mode
+reads a fixed field mapping while the last-seen clock needs `relativeTo`,
+and the two cannot combine in one policy.
 
 Pick **one** profile per resource class — overlapping policies on the same
 resources are legitimate (each policy evaluates independently), but most
-clusters want exactly one `ThreatEvent` policy. Profile 3 + profile 4 is
-the recommended pair: recent risk kept long, KEV kept on an explicit
-window, noise bounded early.
+clusters want profile 3 + profile 4: recent risk kept long, KEV on an
+explicit window, noise bounded early.
+
+## Validated behavior (disposable cluster, 2026-12-22)
+
+The profiles were validated end-to-end on a disposable k3d cluster
+against the real `ThreatEvent` CRD and a real zen-cleaner controller —
+the pairing closes the "kinds beyond the validated set" gap for
+`ThreatEvent`/`CollectorRun` specifically:
+
+| Control | Fixture | Observed |
+|---|---|---|
+| expired-by-last-seen deletes | `expired-low` (severity `low`, last-seen backdated 30 days) | **deleted** (the 14-day window, real deletion) |
+| recent-last-seen survives | `fresh-low` (severity `low`, last-seen now — created seconds apart from `expired-low`) | **survived** — same creation age, opposite verdicts: the clock is last-seen, not creation age |
+| KEV inside its window survives | `fresh-kev` (`kev=true`, last-seen now) | **survived** (the 365-day window) |
+| KEV past its window deletes | `expired-kev` (`kev=true`, last-seen backdated 370 days) | **deleted** (real deletion) |
+| fail-closed | `no-annotation-low` (severity `low`, **no** last-seen annotation) | **survived** through the real-deletion phase |
+
+The controller's own deletion receipts (the same methodology as the
+zen-cleaner validated-behavior matrix):
+
+```text
+{"msg":"Deleted resource","resource":"zen-meerkat/expired-low","reason":"ttl_expired","policy":"zen-meerkat/meerkat-events-low-unknown-14d"}
+{"msg":"Deleted resource","resource":"zen-meerkat/expired-kev","reason":"ttl_expired","policy":"zen-meerkat/meerkat-threat-events-kev-365d"}
+```
+
+Dry-run first: the same fixtures under `behavior.dryRun: true` reported
+matched/pending without any deletion (the low-unknown policy matched 3,
+the KEV policy matched 2, zero deletions until the reviewed flip).
 
 ## Install (dry-run first)
 
@@ -100,10 +132,11 @@ zen-cleaner counts excluded objects separately and never deletes them.
 - **Protection is first-class**: the exclusion label, per-policy label
   selectors, and the fail-closed rule (unknown classes are ignored) —
   "eligible" and "safe to delete" are not the same decision.
-- **Age is one input, not the authority**: profile 3 keys the window to
-  the advisory's severity; a KEV event is never swept by an age rule
-  aimed at noise.
+- **Age is one input, not the authority**: the event profiles key the
+  window to severity and last sighting; a KEV event never sweeps with the
+  noise.
 
 Related: the [Kyverno admission-gate example](../kyverno) covers the other
 end of the lifecycle — blocking risky workloads at admission rather than
-bounding stored facts.
+bounding stored facts — and the [Trivy pairing walkthrough](../trivy)
+covers the scan/enrichment flow these records come from.

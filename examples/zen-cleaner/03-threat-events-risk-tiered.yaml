@@ -1,44 +1,117 @@
-# Profile 3 — risk-tiered ThreatEvent retention (mapped TTL by severity),
-# with KEV-listed events pinned (excluded from deletion entirely).
+# Profile 3 — risk-tiered ThreatEvent retention (one policy per severity
+# class), KEV-listed events excluded from every policy below.
 #
-# Two mechanisms:
-#   1. The TTL is read from the event's severity label
-#      (meerkat.zen-mesh.io/severity, lowercase) and mapped to a window:
-#      critical 180d -> low/unknown 14d. The label-key dots are escaped
-#      with backslashes — the field path parser splits on dots.
-#   2. The label selector excludes KEV events (kev label = "true") from
-#      this policy, so an age rule aimed at noise can never sweep the
-#      actively-exploited set. Give KEV its own explicit window with
-#      profile 4.
+# The clock is LAST-SEEN, not creation age: ThreatEvents are idempotent
+# upserts per advisory ID (metadata.creationTimestamp is first-seen), so
+# each policy reads the `meerkat.zen-mesh.io/last-seen-at` annotation the
+# collector stamps and refreshes on every collection cycle. An advisory
+# still being fed never ages out; one the feed stops carrying ages out
+# after its severity window.
 #
-# The windows implement the MEERKAT_EVENT_TTL_SECONDS hint concretely,
-# per risk class.
+# Why one policy per severity: the mapped-TTL mode reads a fixed field
+# mapping, while the last-seen clock needs relativeTo — the two cannot
+# combine in a single policy. Same policy as four small ones.
+#
+# Fail closed by design: a ThreatEvent without the annotation (a release
+# that predates the stamp) is never collected by these policies.
 #
 # Ships with dryRun: true.
 apiVersion: cleaner.zen-mesh.io/v1alpha1
 kind: ZenCleanerPolicy
 metadata:
-  name: meerkat-threat-events-risk-tiered
-  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+  name: meerkat-events-critical-180d
+  namespace: zen-meerkat
 spec:
   targetResource:
     apiVersion: meerkat.zen-mesh.io/v1alpha1
     kind: ThreatEvent
-    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+    namespace: zen-meerkat
     labelSelector:
+      matchLabels:
+        meerkat.zen-mesh.io/severity: "critical"
       matchExpressions:
         - key: meerkat.zen-mesh.io/kev
           operator: NotIn
-          values: ["true"]        # KEV events are pinned; profile 4 gives them a window
+          values: ["true"]
   ttl:
-    fieldPath: 'metadata.labels.meerkat\.zen-mesh\.io/severity'
-    mappings:
-      critical: 15552000          # 180 days
-      high: 7776000               # 90 days
-      medium: 2592000             # 30 days
-      low: 1209600                # 14 days
-      unknown: 1209600            # 14 days
-    default: 2592000              # 30 days when the severity label is missing
+    relativeTo: 'metadata.annotations.meerkat\.zen-mesh\.io/last-seen-at'
+    secondsAfter: 15552000
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
+---
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-events-high-90d
+  namespace: zen-meerkat
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat
+    labelSelector:
+      matchLabels:
+        meerkat.zen-mesh.io/severity: "high"
+      matchExpressions:
+        - key: meerkat.zen-mesh.io/kev
+          operator: NotIn
+          values: ["true"]
+  ttl:
+    relativeTo: 'metadata.annotations.meerkat\.zen-mesh\.io/last-seen-at'
+    secondsAfter: 7776000
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
+---
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-events-medium-30d
+  namespace: zen-meerkat
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat
+    labelSelector:
+      matchLabels:
+        meerkat.zen-mesh.io/severity: "medium"
+      matchExpressions:
+        - key: meerkat.zen-mesh.io/kev
+          operator: NotIn
+          values: ["true"]
+  ttl:
+    relativeTo: 'metadata.annotations.meerkat\.zen-mesh\.io/last-seen-at'
+    secondsAfter: 2592000
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
+---
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-events-low-unknown-14d
+  namespace: zen-meerkat
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat
+    labelSelector:
+      matchExpressions:
+        - key: meerkat.zen-mesh.io/severity
+          operator: In
+          values: [low, unknown]
+        - key: meerkat.zen-mesh.io/kev
+          operator: NotIn
+          values: ["true"]
+  ttl:
+    relativeTo: 'metadata.annotations.meerkat\.zen-mesh\.io/last-seen-at'
+    secondsAfter: 1209600
   behavior:
     dryRun: true
     maxDeletionsPerSecond: 5

@@ -1,9 +1,14 @@
-# Profile 4 — an explicit KEV window (365 days)
+# Profile 4 — an explicit KEV window (365 days since LAST SEEN)
 #
-# Profile 3 pins KEV-listed events by omission (they never match its
-# selector). Pinned is not the same as kept forever: use this companion
-# policy to give the actively-exploited set a long, explicit, reviewable
-# window. Pair it with profile 3 for the recommended setup.
+# Profile 3's policies exclude KEV-listed events entirely. Excluded is not
+# the same as kept forever: this companion policy gives the
+# actively-exploited set a long, explicit, reviewable window — measured
+# from the last sighting, not from creation. An advisory the feed stops
+# carrying (delisted, remediated upstream) ages out a year after its last
+# sighting; one still being fed never does.
+#
+# Fail closed by design: a ThreatEvent without the last-seen annotation
+# is never collected by this policy.
 #
 # Ships with dryRun: true.
 apiVersion: cleaner.zen-mesh.io/v1alpha1
@@ -20,7 +25,8 @@ spec:
       matchLabels:
         meerkat.zen-mesh.io/kev: "true"
   ttl:
-    secondsAfterCreation: 31536000 # 365 days
+    relativeTo: 'metadata.annotations.meerkat\.zen-mesh\.io/last-seen-at'
+    secondsAfter: 31536000        # 365 days since the last sighting
   behavior:
     dryRun: true
     maxDeletionsPerSecond: 5

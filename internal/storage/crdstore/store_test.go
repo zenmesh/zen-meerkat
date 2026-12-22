@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/models"
 	v1alpha1 "github.com/zenmesh/zen-meerkat/internal/storage/api/v1alpha1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
@@ -77,5 +79,44 @@ func TestHealthStatusEmptyStore(t *testing.T) {
 	}
 	if snap.Status != "healthy" || snap.EventCount != 0 {
 		t.Errorf("got (%q, %d), want (healthy, 0)", snap.Status, snap.EventCount)
+	}
+}
+
+
+// The last-seen annotation is the retention clock: ThreatEvents are
+// idempotent upserts per advisory ID, so metadata.creationTimestamp is
+// FIRST-SEEN, not last-seen. Every upsert must refresh the annotation —
+// on both the create and the update path — so last-seen retention can let
+// still-fed advisories live and age out only once the feed stops
+// carrying them.
+func TestUpsertRefreshesLastSeenAnnotation(t *testing.T) {
+	s := healthTestStore(t)
+	clock := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+
+	ev := &models.ThreatEvent{ID: "CVE-2026-9999", Source: "NVD", Type: "CVE", Severity: "high", Title: "retention clock test"}
+	if err := s.Store(context.Background(), []*models.ThreatEvent{ev}); err != nil {
+		t.Fatalf("first Store: %v", err)
+	}
+
+	var first v1alpha1.ThreatEvent
+	if err := s.client.Get(context.Background(), client.ObjectKey{Namespace: "test", Name: "cve-2026-9999"}, &first); err != nil {
+		t.Fatalf("get after create: %v", err)
+	}
+	if got := first.Annotations[v1alpha1.AnnotationLastSeenAt]; got != clock.Format(time.RFC3339) {
+		t.Fatalf("first stamp = %q, want %q", got, clock.Format(time.RFC3339))
+	}
+
+	clock = clock.Add(time.Hour)
+	if err := s.Store(context.Background(), []*models.ThreatEvent{ev}); err != nil {
+		t.Fatalf("second Store: %v", err)
+	}
+
+	var second v1alpha1.ThreatEvent
+	if err := s.client.Get(context.Background(), client.ObjectKey{Namespace: "test", Name: "cve-2026-9999"}, &second); err != nil {
+		t.Fatalf("get after upsert: %v", err)
+	}
+	if got := second.Annotations[v1alpha1.AnnotationLastSeenAt]; got != clock.Format(time.RFC3339) {
+		t.Fatalf("second stamp = %q, want the refreshed %q (the upsert path must refresh last-seen)", got, clock.Format(time.RFC3339))
 	}
 }

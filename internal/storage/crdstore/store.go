@@ -169,6 +169,7 @@ type Store struct {
 	namespace  string
 	ttlSeconds int
 	logger     *logging.Logger
+	now        func() time.Time
 }
 
 // Scheme returns the runtime scheme with the storage types registered.
@@ -199,16 +200,27 @@ func New(namespace string, ttlSeconds int, logger *logging.Logger) (*Store, erro
 	if err != nil {
 		return nil, fmt.Errorf("crdstore: client: %w", err)
 	}
-	return &Store{client: c, namespace: namespace, ttlSeconds: ttlSeconds, logger: logger}, nil
+	return &Store{client: c, namespace: namespace, ttlSeconds: ttlSeconds, logger: logger, now: time.Now}, nil
 }
 
 // NewWithClient is the test seam (controller-runtime fake client).
 func NewWithClient(c client.Client, namespace string, ttlSeconds int, logger *logging.Logger) *Store {
-	return &Store{client: c, namespace: namespace, ttlSeconds: ttlSeconds, logger: logger}
+	return &Store{client: c, namespace: namespace, ttlSeconds: ttlSeconds, logger: logger, now: time.Now}
 }
 
 // upsert creates the resource or updates it in place (idempotent by name).
+// Every write stamps the last-seen annotation: ThreatEvents are keyed by
+// advisory ID, so metadata.creationTimestamp is first-seen — retention
+// that must let still-fed advisories live keys off the annotation, which
+// this refreshes on every collection cycle (both the create and the
+// update path).
 func (s *Store) upsert(ctx context.Context, cr client.Object) error {
+	ann := cr.GetAnnotations()
+	if ann == nil {
+		ann = map[string]string{}
+	}
+	ann[v1alpha1.AnnotationLastSeenAt] = s.now().UTC().Format(time.RFC3339)
+	cr.SetAnnotations(ann)
 	err := s.client.Create(ctx, cr)
 	if err == nil {
 		return nil
