@@ -212,22 +212,32 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 `ThreatEvent` resources are **idempotent upserts per advisory ID**
 (CVE-…/GHSA-…): a re-collected advisory updates its resource in place, so
 the store grows with *distinct advisories*, not with collection cycles.
+Because of the upsert, `metadata.creationTimestamp` is **first-seen** —
+never treat it as a retention clock. Every write stamps a last-seen
+annotation instead:
+
+```
+meerkat.zen-mesh.io/last-seen-at: "<RFC3339 timestamp>"
+```
+
 `CollectorRun` records are **one per collection cycle per collector**
 (~72/day at the default cadence with three collectors) and always need an
 explicit bound.
 
 Setting `MEERKAT_EVENT_TTL_SECONDS` (default `0` = off) stamps each
-`ThreatEvent` with a retention hint label:
+`ThreatEvent` with an additional retention hint label:
 
 ```
 meerkat.zen-mesh.io/ttl-seconds: "<seconds>"
 ```
 
-zen-meerkat **never deletes its own records** — the hint label is
+zen-meerkat **never deletes its own records** — both annotations are
 machine-readable input for a cleanup controller. The ready-made
-[zen-cleaner retention profiles](examples/zen-cleaner) turn it into
-concrete, dry-run-first policies: age-based bounds, per-severity windows,
-and an explicit KEV window that pins actively-exploited advisories.
+[zen-cleaner retention profiles](examples/zen-cleaner) turn them into
+concrete, dry-run-first policies: age-based bounds for the run history,
+per-severity windows measured from **last sighting** (an advisory still
+being fed never ages out), and an explicit KEV window. A record without
+the last-seen annotation is collected by nothing — fail closed.
 
 ### Cache invalidation (opt-in, least privilege)
 

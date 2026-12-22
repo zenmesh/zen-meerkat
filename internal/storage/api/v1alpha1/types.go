@@ -48,6 +48,14 @@ const (
 	// LabelTTL marks seconds-since-creation retention hints for TTL
 	// cleanup policies (zen-cleaner compatible).
 	LabelTTL = "meerkat.zen-mesh.io/ttl-seconds"
+
+	// AnnotationLastSeenAt stamps the RFC3339 time the collector last
+	// stored the event (refreshed on every upsert). ThreatEvents are
+	// idempotent upserts per advisory ID, so metadata.creationTimestamp is
+	// FIRST-SEEN, not last-seen — retention that must let still-fed
+	// advisories live (and age out only once the feed stops carrying them)
+	// keys off this annotation, never off creation age.
+	AnnotationLastSeenAt = "meerkat.zen-mesh.io/last-seen-at"
 )
 
 // ThreatEventSpec is the durable content of one collected threat event.
