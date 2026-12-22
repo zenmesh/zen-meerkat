@@ -1,0 +1,27 @@
+# Profile 4 — an explicit KEV window (365 days)
+#
+# Profile 3 pins KEV-listed events by omission (they never match its
+# selector). Pinned is not the same as kept forever: use this companion
+# policy to give the actively-exploited set a long, explicit, reviewable
+# window. Pair it with profile 3 for the recommended setup.
+#
+# Ships with dryRun: true.
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-threat-events-kev-365d
+  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+    labelSelector:
+      matchLabels:
+        meerkat.zen-mesh.io/kev: "true"
+  ttl:
+    secondsAfterCreation: 31536000 # 365 days
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
