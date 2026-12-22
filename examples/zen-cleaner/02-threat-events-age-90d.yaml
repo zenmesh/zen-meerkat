@@ -1,0 +1,28 @@
+# Profile 2 — flat ThreatEvent age bound (90 days)
+#
+# The simplest event policy: every ThreatEvent older than 90 days is
+# collected, regardless of severity or KEV status. ThreatEvents are
+# idempotent upserts per advisory ID — this bounds the advisory corpus's
+# age, not the collection cycle.
+#
+# NOTE: this also collects KEV-listed events past 90 days. If KEV history
+# must outlive the window, use profile 3 (risk-tiered, KEV pinned) +
+# profile 4 (an explicit KEV window) instead.
+#
+# Ships with dryRun: true.
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-threat-events-age-90d
+  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+  ttl:
+    secondsAfterCreation: 7776000 # 90 days
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50

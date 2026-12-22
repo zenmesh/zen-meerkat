@@ -1,0 +1,26 @@
+# Profile 1 — CollectorRun history bound (age-based, 30 days)
+#
+# CollectorRun records accumulate one-per-collection-cycle-per-collector
+# (~72/day at the default POLL_INTERVAL_HOURS=1 with three collectors).
+# Run history older than a month is operational archaeology, not data you
+# query — the store's live freshness comes from the latest runs, which
+# this policy never touches.
+#
+# Ships with dryRun: true — the controller reports matches, deletes
+# nothing, until you flip it in a reviewed change.
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-collector-run-history-30d
+  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: CollectorRun
+    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+  ttl:
+    secondsAfterCreation: 2592000 # 30 days
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50

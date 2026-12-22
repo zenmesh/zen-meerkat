@@ -1,0 +1,45 @@
+# Profile 3 — risk-tiered ThreatEvent retention (mapped TTL by severity),
+# with KEV-listed events pinned (excluded from deletion entirely).
+#
+# Two mechanisms:
+#   1. The TTL is read from the event's severity label
+#      (meerkat.zen-mesh.io/severity, lowercase) and mapped to a window:
+#      critical 180d -> low/unknown 14d. The label-key dots are escaped
+#      with backslashes — the field path parser splits on dots.
+#   2. The label selector excludes KEV events (kev label = "true") from
+#      this policy, so an age rule aimed at noise can never sweep the
+#      actively-exploited set. Give KEV its own explicit window with
+#      profile 4.
+#
+# The windows implement the MEERKAT_EVENT_TTL_SECONDS hint concretely,
+# per risk class.
+#
+# Ships with dryRun: true.
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-threat-events-risk-tiered
+  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+    labelSelector:
+      matchExpressions:
+        - key: meerkat.zen-mesh.io/kev
+          operator: NotIn
+          values: ["true"]        # KEV events are pinned; profile 4 gives them a window
+  ttl:
+    fieldPath: 'metadata.labels.meerkat\.zen-mesh\.io/severity'
+    mappings:
+      critical: 15552000          # 180 days
+      high: 7776000               # 90 days
+      medium: 2592000             # 30 days
+      low: 1209600                # 14 days
+      unknown: 1209600            # 14 days
+    default: 2592000              # 30 days when the severity label is missing
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
