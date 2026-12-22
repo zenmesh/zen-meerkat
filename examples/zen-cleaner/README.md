@@ -49,6 +49,7 @@ release that predates the stamp) is never collected by the event profiles
 | 2 — flat event bound | [`02-threat-events-age-90d.yaml`](02-threat-events-age-90d.yaml) | any `ThreatEvent` unseen for 90 days |
 | 3 — risk-tiered, KEV excluded | [`03-threat-events-risk-tiered.yaml`](03-threat-events-risk-tiered.yaml) | one policy per severity class (critical 180d → high 90d → medium 30d → low/unknown 14d, all since last sighting); KEV-listed events excluded from every policy |
 | 4 — KEV window | [`04-threat-events-kev-window-365d.yaml`](04-threat-events-kev-window-365d.yaml) | KEV events: an explicit 365-day window **since last sighting** (delisted/remediated advisories age out a year after the feed stops carrying them) |
+| 5 — CEL conditional | [`05-threat-events-cel-conditional.yaml`](05-threat-events-cel-conditional.yaml) | one predicate expressing the intent: NOT KEV **and** risk score < 70 **and** unseen for 90 days (requires a zen-cleaner with the CEL TTL mode) |
 
 Severity windows in profile 3 (the label values are lowercase — the same
 values the `meerkat.zen-mesh.io/severity` label carries). One policy per
@@ -59,7 +60,10 @@ and the two cannot combine in one policy.
 Pick **one** profile per resource class — overlapping policies on the same
 resources are legitimate (each policy evaluates independently), but most
 clusters want profile 3 + profile 4: recent risk kept long, KEV on an
-explicit window, noise bounded early.
+explicit window, noise bounded early. Profile 5 is the single-predicate
+alternative: the same intent expressed as one CEL rule (KEV excluded,
+score-gated, last-seen clock) — pick it when the conditional logic reads
+better as one sentence than as four selector-split policies.
 
 ## Validated behavior (disposable cluster, 2026-12-22)
 
