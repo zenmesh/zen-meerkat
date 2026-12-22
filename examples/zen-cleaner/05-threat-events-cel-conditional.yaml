@@ -1,0 +1,38 @@
+# Profile 5 — conditional retention via a CEL expiry predicate
+#
+# The intent expressed as one rule: collect a ThreatEvent only when it is
+# NOT KEV-listed, its composite risk score is below 70, AND the collector
+# has not seen it again for 90 days. An advisory still being fed never
+# ages out; an actively-exploited one is never collected by this rule.
+#
+# The clock is LAST-SEEN (the collector's `meerkat.zen-mesh.io/last-seen-at`
+# annotation, refreshed on every upsert) — creation age never decides.
+# Values read from the dynamic map are typed dyn: builtin conversions need
+# the explicit cast (timestamp(string(...))). The predicate compiles and
+# type-checks at policy validation (boolean-only output); an evaluation
+# error KEEPS the resource and reports cel_eval_error; the evaluation runs
+# under a cost limit. And as always: it runs only on resources the policy
+# already matched — selectors and conditions apply first.
+#
+# Requires a zen-cleaner build with the CEL TTL mode (the fifth mode).
+# Ships with dryRun: true.
+apiVersion: cleaner.zen-mesh.io/v1alpha1
+kind: ZenCleanerPolicy
+metadata:
+  name: meerkat-events-cel-conditional
+  namespace: zen-meerkat          # the namespace your zen-meerkat release runs in
+spec:
+  targetResource:
+    apiVersion: meerkat.zen-mesh.io/v1alpha1
+    kind: ThreatEvent
+    namespace: zen-meerkat        # MEERKAT_NAMESPACE = the release namespace
+  ttl:
+    cel: |
+      resource.spec.isKev == false &&
+      resource.spec.riskScore < 70 &&
+      timestamp(string(resource.metadata.annotations["meerkat.zen-mesh.io/last-seen-at"]))
+        < now - duration("2160h")
+  behavior:
+    dryRun: true
+    maxDeletionsPerSecond: 5
+    batchSize: 50
