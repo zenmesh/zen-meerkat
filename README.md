@@ -200,7 +200,7 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 | `POLL_INTERVAL_HOURS` | `1` | Collection cadence (values < 1 are corrected to 1 with a warning) |
 | `NVD_API_KEY` | — | NVD API key (higher rate limits) |
 | `GITHUB_TOKEN` | — | GitHub token (higher rate limits) |
-| `MEERKAT_NAMESPACE` | `.Release.Namespace` | Namespace for the CRD store (in-cluster) |
+| `MEERKAT_NAMESPACE` | `default` | Namespace for the CRD store (the chart sets it to the release namespace) |
 | `MEERKAT_EVENT_TTL_SECONDS` | `0` (off) | Retention hint label on stored ThreatEvents — see [Retention](#retention-crd-storage) |
 
 > The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** — <!-- retired-token-exempt -->
