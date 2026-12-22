@@ -200,10 +200,34 @@ no `.git`; a plain build would honestly report `unknown-generation`).
 | `POLL_INTERVAL_HOURS` | `1` | Collection cadence (values < 1 are corrected to 1 with a warning) |
 | `NVD_API_KEY` | — | NVD API key (higher rate limits) |
 | `GITHUB_TOKEN` | — | GitHub token (higher rate limits) |
+| `MEERKAT_NAMESPACE` | `.Release.Namespace` | Namespace for the CRD store (in-cluster) |
+| `MEERKAT_EVENT_TTL_SECONDS` | `0` (off) | Retention hint label on stored ThreatEvents — see [Retention](#retention-crd-storage) |
 
 > The legacy `PORT`/`METRICS_PORT`/`TLS_ENABLED` variables **do not exist** — <!-- retired-token-exempt -->
 > older documentation listed them; the actual knobs are the listen addresses
 > above, and TLS is expected to terminate at a fronting proxy.
+
+### Retention (CRD storage)
+
+`ThreatEvent` resources are **idempotent upserts per advisory ID**
+(CVE-…/GHSA-…): a re-collected advisory updates its resource in place, so
+the store grows with *distinct advisories*, not with collection cycles.
+`CollectorRun` records are **one per collection cycle per collector**
+(~72/day at the default cadence with three collectors) and always need an
+explicit bound.
+
+Setting `MEERKAT_EVENT_TTL_SECONDS` (default `0` = off) stamps each
+`ThreatEvent` with a retention hint label:
+
+```
+meerkat.zen-mesh.io/ttl-seconds: "<seconds>"
+```
+
+zen-meerkat **never deletes its own records** — the hint label is
+machine-readable input for a cleanup controller. The ready-made
+[zen-cleaner retention profiles](examples/zen-cleaner) turn it into
+concrete, dry-run-first policies: age-based bounds, per-severity windows,
+and an explicit KEV window that pins actively-exploited advisories.
 
 ### Cache invalidation (opt-in, least privilege)
 
