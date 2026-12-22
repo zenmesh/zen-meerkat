@@ -82,7 +82,6 @@ func TestHealthStatusEmptyStore(t *testing.T) {
 	}
 }
 
-
 // The last-seen annotation is the retention clock: ThreatEvents are
 // idempotent upserts per advisory ID, so metadata.creationTimestamp is
 // FIRST-SEEN, not last-seen. Every upsert must refresh the annotation —
