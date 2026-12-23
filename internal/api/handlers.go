@@ -95,6 +95,7 @@ func (h *Handler) GetThreatEvents(w http.ResponseWriter, r *http.Request) {
 			Severity:  event.Severity,
 			CVSS:      event.CVSS,
 			IsKEV:     event.IsKEV,
+			RiskScore: event.RiskScore,
 			Published: event.Published,
 			Actions:   event.Actions,
 		}

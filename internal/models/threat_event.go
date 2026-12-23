@@ -40,6 +40,7 @@ type ThreatEventSummary struct {
 	CVSS      float64   `json:"cvss"`
 	EPSS      float64   `json:"epss,omitempty"`
 	IsKEV     bool      `json:"is_kev"`
+	RiskScore float64   `json:"riskScore,omitempty"` // the composite risk score (the enrichment output) — the ranking key for the agent-facing ranked views
 	Published time.Time `json:"published"`
 	Actions   []string  `json:"actions"`
 }

@@ -14,14 +14,21 @@ import (
 
 	"github.com/zenmesh/zen-meerkat/internal/api"
 	"github.com/zenmesh/zen-meerkat/internal/logging"
+	"github.com/zenmesh/zen-meerkat/internal/storage/memory"
 )
 
 func mcpSetup(t *testing.T) http.Handler {
 	t.Helper()
 	logger := logging.NewLogger("meerkat-test")
-	h := api.NewHandler(logger, nil) // nil store: handlers must degrade honestly
+	// The battery exercises the REAL degraded mode: the in-memory store
+	// (the same shape the server runs when the CRD store is unavailable)
+	// with zero collected events — the honest-absence path, not a nil
+	// fiction.
+	store := memory.New()
+	h := api.NewHandler(logger, store)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", h.Health)
+	mux.HandleFunc("/api/v1/collectors/status", h.GetCollectorStatus)
 	mux.HandleFunc("/api/v1/threat-events/search", h.SearchThreatEvents)
 	mux.HandleFunc("/api/v1/threat-events/", h.GetThreatEvent)
 	mux.HandleFunc("/api/v1/threat-events", h.GetThreatEvents)
@@ -79,10 +86,44 @@ func TestMCPToolsReadOnlyAndComplete(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"health_get", "threat_events_list", "threat_events_search", "threat_event_get"} {
+	for _, want := range []string{"health_get", "threat_events_list", "threat_events_search", "threat_event_get", "kev_events_ranked", "collectors_status"} {
 		if !names[want] {
 			t.Fatalf("tool %q missing", want)
 		}
+	}
+	// the description quality law: an agent chooses tools by description
+	// quality — every catalog entry must say more than a stub.
+	for _, tl := range tools {
+		d := tl.(map[string]interface{})["description"].(string)
+		if len(d) < 80 {
+			t.Fatalf("tool description under-sells (%d chars): %.60s", len(d), d)
+		}
+	}
+}
+
+// kev_events_ranked: the store's KEV slice, ranked by the composite risk
+// score, honest about absence. collectors_status: the freshness receipts.
+// Both are read-only projections of the same mux the HTTP API serves.
+func TestMCPKevRankedAndCollectorsStatus(t *testing.T) {
+	h := mcpSetup(t)
+	m := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"kev_events_ranked","arguments":{}}}`)
+	res, ok := m["result"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("kev_events_ranked: no result: %v", m["error"])
+	}
+	if _, ok := res["events"]; !ok {
+		t.Fatal("kev_events_ranked: no events field")
+	}
+	if _, ok := res["note"]; !ok {
+		t.Fatal("kev_events_ranked: the honest-absence note must always ride the answer")
+	}
+	m = rpc(t, h, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"collectors_status","arguments":{}}}`)
+	res, ok = m["result"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("collectors_status: no result: %v", m["error"])
+	}
+	if _, ok := res["collectors"]; !ok {
+		t.Fatal("collectors_status: no collectors field")
 	}
 }
 

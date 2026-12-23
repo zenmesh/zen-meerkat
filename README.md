@@ -40,7 +40,7 @@ remediation engine (see [AUTHORITY.md](AUTHORITY.md)).
 | Risk scoring | Composite score: CVSS base × KEV override × EPSS weighting (deterministic, explainable) |
 | Storage | Kubernetes CRDs — `meerkat.zen-mesh.io` `ThreatEvent` / `CollectorRun` resources (the CRDs ship with the chart); no external database |
 | Caching | In-process caches (KEV catalog + EPSS dataset); Redis optional (shared caching across replicas / the opt-in invalidation grant) |
-| Surfaces | HTTP API, MCP (JSON-RPC 2.0, read-only tools), CLI (`serve`, `qualify`, `events`, `event`, `version`) |
+| Surfaces | HTTP API, MCP (JSON-RPC 2.0 — six read-only tools incl. the ranked KEV answer and the collector freshness receipts), CLI (`serve`, `qualify`, `kev list`, `events`, `event`, `version`) |
 | Observability | Prometheus metrics (`:9090/metrics`), structured zap logging, health endpoint |
 
 **Feed currentness posture:** every collector records its OWN run row
@@ -278,7 +278,7 @@ proxy (see Security).
 | `/api/v1/collectors/status` | GET | Collector run history + severity counts (24h window) |
 | `/api/v1/collectors/run` | POST | Trigger a real collection run (one pending run; 429 if busy; 409 when collectors are disabled) |
 | `/api/v1/enrich/cves` | POST | Batch CVE enrichment (EPSS + KEV + metadata, ≤ 1000 CVEs, 1 MiB body bound) |
-| `/mcp` | POST | MCP JSON-RPC 2.0 (read-only tools: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`) |
+| `/mcp` | POST | MCP JSON-RPC 2.0 (read-only tools: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`, `kev_events_ranked`, `collectors_status`) |
 | `/metrics` | GET | Prometheus metrics |
 
 Example:
@@ -385,6 +385,39 @@ live-cluster evidence and is never presented as such.
   global `total`.
 - Feed coverage follows the sources' own terms and rate limits; enrichment
   facts are observations, not a completeness guarantee.
+
+## MCP — the agent surface
+
+The MCP server rides the same process: `POST /mcp` speaks JSON-RPC 2.0
+and exposes six read-only tools. No generic fetch/shell/SQL tool exists;
+every tool call is a synthetic request to the same handlers the HTTP API
+serves — one implementation, two transports.
+
+| Tool | What it answers |
+|------|-----------------|
+| `health_get` | the service health and the storage mode (CRD-backed vs in-memory) |
+| `threat_events_list` | the most recent advisories held, with the composite risk score |
+| `threat_events_search` | the advisory slice by CVE, severity, source or KEV membership |
+| `threat_event_get` | one full advisory: references, components, timestamps, actions |
+| `kev_events_ranked` | **the actively-exploited answer**: the CISA KEV-listed advisories in the store, ordered by the composite risk score (highest first). Honest absence: an empty list means none were collected yet, never that none exist. The workload cross-reference ("what affects YOUR workloads") stays in the `kev list` CLI command, which walks Trivy Operator VulnerabilityReports client-side |
+| `collectors_status` | **the collector freshness receipts**: per collector — status (success/partial/failed), events collected vs stored, duration — read this before trusting any advisory answer |
+
+Client config (any MCP client):
+
+```json
+{"mcpServers": {"zen-meerkat": {"url": "http://127.0.0.1:8080/mcp"}}}
+```
+
+**Read-only in this slice**: there is no delete/patch/apply path in the
+MCP surface; the agent's authority is exactly the operator's RBAC — the
+server adds no privilege of its own. Unlistable state is honest
+(`skipped`/empty answers, never a clean-looking zero).
+
+> **Release note:** the `kev_events_ranked` and `collectors_status` tools
+> ship in the NEXT release (0.2.9). The released 0.2.8 serves the four
+> core tools (`health_get`, `threat_events_list`, `threat_events_search`,
+> `threat_event_get`) — the older protocol wire version (2024-11-05) too;
+> 0.2.9 speaks 2025-03-26.
 
 ## Related documentation
 
