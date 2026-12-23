@@ -7,12 +7,12 @@
 **Source:** https://github.com/zenmesh/zen-meerkat
 **Blog:** https://zenmesh.hashnode.dev
 **License:** Apache-2.0
-**Version:** 0.2.8 (chart `0.2.8`, released 2026-12-23)
+**Version:** 0.2.9 (chart `0.2.9`, released 2026-12-23)
 
 ## MCP — the agent surface
 
-`POST /mcp` speaks MCP JSON-RPC 2.0 and exposes six read-only tools — one implementation, two transports (the same handlers the HTTP API serves). The flagship for agents: `kev_events_ranked` — the CISA KEV-listed advisories in the store, ordered by the composite risk score, honest about absence; `collectors_status` — the per-collector freshness receipts (status, counts, duration) that answer "how current is meerkat's view" before any advisory answer is trusted. Plus the core reads: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`. No delete/patch/apply path exists; the agent's authority is exactly the operator's RBAC. RELEASE STATUS: `kev_events_ranked` + `collectors_status` + the 2025-03-26 protocol version ship in the next release (0.2.9); the released 0.2.8 serves the four core tools over 2024-11-05. Client config: `{"mcpServers": {"zen-meerkat": {"url": "http://127.0.0.1:8080/mcp"}}}`.
-- Release provenance is verifiable with one command: `scripts/verify-release.sh 0.2.8` (archive hashes, image digest, keyless signature, SBOM attestation, source commit; `--json` for machine-readable per-check pass/fail)
+`POST /mcp` speaks MCP JSON-RPC 2.0 and exposes six read-only tools — one implementation, two transports (the same handlers the HTTP API serves). The flagship for agents: `kev_events_ranked` — the CISA KEV-listed advisories in the store, ordered by the composite risk score, honest about absence; `collectors_status` — the per-collector freshness receipts (status, counts, duration) that answer "how current is meerkat's view" before any advisory answer is trusted. Plus the core reads: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`. No delete/patch/apply path exists; the agent's authority is exactly the operator's RBAC. RELEASE STATUS: all six tools + the 2025-03-26 protocol ship in 0.2.9 (the prior releases serve the four core tools over 2024-11-05). Client config: `{"mcpServers": {"zen-meerkat": {"url": "http://127.0.0.1:8080/mcp"}}}`.
+- Release provenance is verifiable with one command: `scripts/verify-release.sh 0.2.9` (archive hashes, image digest, keyless signature, SBOM attestation, source commit; `--json` for machine-readable per-check pass/fail)
 
 ## Quick links
 
@@ -22,7 +22,7 @@
 - [Verify this release](README.md#verify-this-release) — the anonymous provenance check
 - [Qualification law](README.md#qualification-law) — the 33-check qualifier
 - [API](README.md#api) — HTTP API, MCP tools, CLI commands
-- [Limitations and honest scope](README.md#limitations-and-honest-scope) — what 0.2.8 does not do
+- [Limitations and honest scope](README.md#limitations-and-honest-scope) — what 0.2.9 does not do
 - [AUTHORITY.md](AUTHORITY.md) — facts-only authority boundary: what Meerkat is and is not
 - [Security policy](SECURITY.md) — vulnerability reporting
 - [Supply chain](docs/security/supply-chain.md) — build, signing, SBOM attestation
