@@ -7,8 +7,8 @@
 **Source:** https://github.com/zenmesh/zen-meerkat
 **Blog:** https://zenmesh.hashnode.dev
 **License:** Apache-2.0
-**Version:** 0.2.7 (chart `0.2.7`, released 2026-12-19)
-- Release provenance is verifiable with one command: `scripts/verify-release.sh 0.2.7` (archive hashes, image digest, keyless signature, SBOM attestation, source commit; `--json` for machine-readable per-check pass/fail)
+**Version:** 0.2.8 (chart `0.2.8`, released 2026-12-23)
+- Release provenance is verifiable with one command: `scripts/verify-release.sh 0.2.8` (archive hashes, image digest, keyless signature, SBOM attestation, source commit; `--json` for machine-readable per-check pass/fail)
 
 ## Quick links
 
@@ -18,7 +18,7 @@
 - [Verify this release](README.md#verify-this-release) — the anonymous provenance check
 - [Qualification law](README.md#qualification-law) — the 33-check qualifier
 - [API](README.md#api) — HTTP API, MCP tools, CLI commands
-- [Limitations and honest scope](README.md#limitations-and-honest-scope) — what 0.2.7 does not do
+- [Limitations and honest scope](README.md#limitations-and-honest-scope) — what 0.2.8 does not do
 - [AUTHORITY.md](AUTHORITY.md) — facts-only authority boundary: what Meerkat is and is not
 - [Security policy](SECURITY.md) — vulnerability reporting
 - [Supply chain](docs/security/supply-chain.md) — build, signing, SBOM attestation
