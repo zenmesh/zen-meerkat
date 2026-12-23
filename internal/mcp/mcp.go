@@ -13,11 +13,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
 )
 
 const (
-	ProtocolVersion = "2024-11-05"
+	ProtocolVersion = "2025-03-26"
 	ServerName      = "zen-meerkat"
 	ServerVersion   = "1.0"
 	maxBodyBytes    = 1 << 20
@@ -200,6 +201,46 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 			return errResult(fmt.Sprintf("get: status %d", code)), nil
 		}
 		return toolResult(json.RawMessage(body)), nil
+	case "kev_events_ranked":
+		code, body := callAPI(mux, http.MethodGet, "/api/v1/threat-events/search?is_kev=true&limit=100")
+		if code != http.StatusOK {
+			return errResult(fmt.Sprintf("kev search: status %d", code)), nil
+		}
+		var parsed struct {
+			Events []struct {
+				ID        string  `json:"id"`
+				Title     string  `json:"title"`
+				Severity  string  `json:"severity"`
+				CVSS      float64 `json:"cvss"`
+				EPSS      float64 `json:"epss"`
+				RiskScore float64 `json:"riskScore"`
+				IsKEV     bool    `json:"is_kev"`
+			} `json:"events"`
+			Total int `json:"total"`
+		}
+		if err := json.Unmarshal([]byte(body), &parsed); err != nil {
+			return errResult("kev search: unexpected response shape"), nil
+		}
+		sort.SliceStable(parsed.Events, func(i, j int) bool { return parsed.Events[i].RiskScore > parsed.Events[j].RiskScore })
+		return map[string]interface{}{
+			"note":       "the CISA KEV-listed advisories meerkat holds, ordered by the composite risk score (highest first); honest absence: an empty list means no KEV advisories were collected yet, never that none exist. The workload cross-reference lives in the `kev list` CLI command.",
+			"count":      len(parsed.Events),
+			"storeTotal": parsed.Total,
+			"events":     parsed.Events,
+		}, nil
+	case "collectors_status":
+		code, body := callAPI(mux, http.MethodGet, "/api/v1/collectors/status")
+		if code != http.StatusOK {
+			return errResult(fmt.Sprintf("collectors status: status %d", code)), nil
+		}
+		var out map[string]interface{}
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			return errResult("collectors status: unexpected response shape"), nil
+		}
+		return map[string]interface{}{
+			"note":       "the collector freshness receipts: how current meerkat's view is, per collector (status, events collected vs stored, duration) — read this before trusting any advisory answer.",
+			"collectors": out,
+		}, nil
 	default:
 		return nil, &rpcError{rpcMethodNotFound, "mcp: unknown tool " + name}
 	}
@@ -221,9 +262,11 @@ func str(props map[string]string, required ...string) map[string]interface{} {
 
 func catalog() []descriptor {
 	return []descriptor{
-		{Name: "health_get", Description: "Service health (read-only).", InputSchema: str(nil)},
-		{Name: "threat_events_list", Description: "List recent threat events (read-only, bounded).", InputSchema: str(map[string]string{"query": "optional bounded filter"})},
-		{Name: "threat_events_search", Description: "Search threat events by term (read-only).", InputSchema: str(map[string]string{"q": "search term"}, "q")},
-		{Name: "threat_event_get", Description: "One threat event by id (read-only).", InputSchema: str(map[string]string{"id": "event identifier"}, "id")},
+		{Name: "health_get", Description: "Service health and storage mode (read-only): whether the CRD store or the in-memory store backs this instance, and whether the last store query succeeded.", InputSchema: str(nil)},
+		{Name: "threat_events_list", Description: "List the most recent threat events meerkat holds (read-only, bounded at the API edge). Returns id, title, severity, CVSS, EPSS, KEV flag and the composite risk score per advisory. Honest absence: an empty store means nothing was collected yet, never that no threats exist.", InputSchema: str(map[string]string{"limit": "optional bound on rows (1-1000)"})},
+		{Name: "threat_events_search", Description: "Search threat events by CVE id, severity, source (NVD / CISA_KEV / GITHUB_ADVISORY) or KEV membership (read-only, paginated, bounded). Use this to pull one advisory family or an exploitation slice.", InputSchema: str(map[string]string{"cve": "optional exact CVE id", "severity": "optional severity filter", "source": "optional source filter", "is_kev": "optional: true restricts to CISA KEV-listed advisories", "limit": "optional bound on rows", "offset": "optional pagination offset (bounded)"})},
+		{Name: "threat_event_get", Description: "One full threat event by id (read-only): the advisory's references, affected components, published/updated timestamps, the composite risk score and the action list — everything the ranked views summarize.", InputSchema: str(map[string]string{"id": "event identifier (CVE id or uuid)"}, "id")},
+		{Name: "kev_events_ranked", Description: "The actively-exploited answer: the CISA KEV-listed advisories meerkat holds, ordered by the composite risk score (highest risk first). Read-only and bounded. Honest absence: no KEV events in the store is reported as exactly that — never as 'no exploited vulnerabilities'. This is the store's KEV slice; the cross-referenced 'what affects your workloads' view is the `kev list` CLI command, which walks Trivy Operator VulnerabilityReports client-side.", InputSchema: str(map[string]string{"limit": "optional bound on rows (default 50)"})},
+		{Name: "collectors_status", Description: "The collector freshness receipts (read-only): the recent CollectorRun records per collector — status (success/partial/failed), events collected vs stored, duration — plus the severity counts. This is the trust surface: it answers 'how current is meerkat's view' before any advisory question is trusted.", InputSchema: str(nil)},
 	}
 }
