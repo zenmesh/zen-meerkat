@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.8] — 2026-12-23
+
+### Added
+
+- **The last-seen retention clock** — every stored `ThreatEvent` upsert stamps `metadata.annotations["meerkat.zen-mesh.io/last-seen-at"]` (RFC3339, refreshed on every collection cycle, both the create and the update path). ThreatEvents are idempotent upserts per advisory ID, so `metadata.creationTimestamp` is FIRST-SEEN — retention that lets still-fed advisories live and ages them out only once the feed stops carrying them keys off this annotation, never off creation age. The clock is unit-tested for refresh on both paths.
+
+- **The retention examples** (`examples/zen-cleaner/`): ready-made `ZenCleanerPolicy` profiles bounding the CRD store's growth — CollectorRun history bound (age, 30d), flat ThreatEvent bounds, per-severity windows measured from last sighting (critical 180d → low/unknown 14d, KEV excluded), the explicit KEV window (365d since last sighting), and the CEL conditional-retention profile (NOT KEV ∧ risk score < 70 ∧ unseen 90 days). All dry-run first; validated on a disposable cluster with real deletions and controller log receipts. Plus `examples/trivy/` (the Trivy Operator pairing walkthrough) and the `examples/zen-cleaner/README.md` retention guide.
+
+- **The README Retention section + the Configuration rows**: `MEERKAT_NAMESPACE` and `MEERKAT_EVENT_TTL_SECONDS` documented in the main README; the growth model (idempotent upserts vs per-cycle CollectorRun records) and the `meerkat.zen-mesh.io/last-seen-at` / `ttl-seconds` annotations stated explicitly.
+
+- **The Trivy pairing walkthrough** (`examples/trivy/`): install → `kubectl zen-meerkat kev list` → the read identity → the `--fail-on-kev` CI gate → honest absence.
+
 ## [0.2.7] — 2026-12-19
 
 ### Added
