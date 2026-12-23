@@ -5,6 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.9] — 2026-12-23
+
+### Added
+
+- **The MCP flagship tools for agents** (#51): `kev_events_ranked` — the CISA KEV-listed advisories in the store, ordered by the composite risk score (highest first), honest about absence (an empty list means none were collected yet, never that none exist; the workload cross-reference stays in the `kev list` CLI, which walks Trivy Operator VulnerabilityReports client-side) — and `collectors_status` — the per-collector freshness receipts (status, events collected vs stored, duration) that answer "how current is meerkat's view" before any advisory answer is trusted. Every tool's description now states what it answers, its bounds and the honest-absence posture.
+
+- **The MCP protocol version 2025-03-26** (from 2024-11-05) — the same JSON-RPC methods, the current wire version.
+
+- **`ThreatEventSummary.riskScore`** — the composite risk score now rides the summary views (backward-compatible new JSON field), the ranking key the ranked views need.
+
+### Fixed
+
+- The MCP battery exercises the REAL degraded mode (the empty in-memory store — the same shape the server runs when the CRD store is unavailable) instead of a nil-store fiction; a description-quality law (every catalog entry ≥ 80 chars) is enforced by test.
+
 ## [0.2.8] — 2026-12-23
 
 ### Added
