@@ -14,8 +14,8 @@
 # under a cost limit. And as always: it runs only on resources the policy
 # already matched — selectors and conditions apply first.
 #
-# Requires a zen-cleaner build with the CEL TTL mode (the fifth mode).
-# Ships with dryRun: true.
+# Requires zen-cleaner >= 0.1.29 (the release that ships the CEL TTL
+# mode). Ships with dryRun: true.
 apiVersion: cleaner.zen-mesh.io/v1alpha1
 kind: ZenCleanerPolicy
 metadata:

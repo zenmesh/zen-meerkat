@@ -37,9 +37,10 @@ ages out after its window. This is also the concrete form of the
 `MEERKAT_EVENT_TTL_SECONDS` retention hint (`meerkat.zen-mesh.io/ttl-seconds`,
 off by default — a hint label the service never acts on itself).
 
-**Fail closed by design:** a `ThreatEvent` without the annotation (a
-release that predates the stamp) is never collected by the event profiles
-— an inert policy beats a wrong deletion.
+**Fail closed by design:** a `ThreatEvent` without the annotation is
+never collected by the event profiles — an inert policy beats a wrong
+deletion. The stamp ships in **zen-meerkat 0.2.8**; on released builds
+before it (0.2.7 and earlier) the event profiles are inert by design.
 
 ## The profiles
 
@@ -49,7 +50,7 @@ release that predates the stamp) is never collected by the event profiles
 | 2 — flat event bound | [`02-threat-events-age-90d.yaml`](02-threat-events-age-90d.yaml) | any `ThreatEvent` unseen for 90 days |
 | 3 — risk-tiered, KEV excluded | [`03-threat-events-risk-tiered.yaml`](03-threat-events-risk-tiered.yaml) | one policy per severity class (critical 180d → high 90d → medium 30d → low/unknown 14d, all since last sighting); KEV-listed events excluded from every policy |
 | 4 — KEV window | [`04-threat-events-kev-window-365d.yaml`](04-threat-events-kev-window-365d.yaml) | KEV events: an explicit 365-day window **since last sighting** (delisted/remediated advisories age out a year after the feed stops carrying them) |
-| 5 — CEL conditional | [`05-threat-events-cel-conditional.yaml`](05-threat-events-cel-conditional.yaml) | one predicate expressing the intent: NOT KEV **and** risk score < 70 **and** unseen for 90 days (requires a zen-cleaner with the CEL TTL mode) |
+| 5 — CEL conditional | [`05-threat-events-cel-conditional.yaml`](05-threat-events-cel-conditional.yaml) | one predicate expressing the intent: NOT KEV **and** risk score < 70 **and** unseen for 90 days (requires zen-cleaner ≥ 0.1.29 — the release that ships the CEL TTL mode) |
 
 Severity windows in profile 3 (the label values are lowercase — the same
 values the `meerkat.zen-mesh.io/severity` label carries). One policy per
