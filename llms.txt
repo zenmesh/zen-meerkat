@@ -9,6 +9,10 @@
 **License:** Apache-2.0
 **Version:** 0.2.9 (chart `0.2.9`, released 2026-12-23)
 
+## Observability — the Grafana dashboard and the alert rules
+
+`examples/observability/grafana-zen-meerkat-overview.json` — the question-first dashboard: the collector freshness row is the trust gate (do not trust the KEV panels while a collector is stale), the KEV slice and the severity trends are next, the Trivy Operator correlation row is side by side (the join happens in the query layer, never faked inside one server; the metric names vary by operator version — set the variable to yours). The scope note is in the dashboard itself: what Trivy reported and what meerkat collected — a CVE missing here can mean an undetected package, never that none exist. `prometheus-alerts.yml` carries the freshness trust gate and MeerkatKevNewEvent (a new KEV advisory stored — the score ranking is `kev list`, not metric-expressible; the cardinality law). promtool-checked.
+
 ## MCP — the agent surface
 
 `POST /mcp` speaks MCP JSON-RPC 2.0 and exposes six read-only tools — one implementation, two transports (the same handlers the HTTP API serves). The flagship for agents: `kev_events_ranked` — the CISA KEV-listed advisories in the store, ordered by the composite risk score, honest about absence (the store events do NOT carry fixed-version state — the fix/no-fix split lives in the `kev list` CLI, scanner-sourced); `collectors_status` — the per-collector freshness receipts (status, counts, duration) that answer "how current is meerkat's view" before any advisory answer is trusted. Plus the core reads: `health_get`, `threat_events_list`, `threat_events_search`, `threat_event_get`. No delete/patch/apply path exists; the agent's authority is exactly the operator's RBAC. RELEASE STATUS: all six tools + the 2025-03-26 protocol ship in 0.2.9 (the prior releases serve the four core tools over 2024-11-05). Client config: `{"mcpServers": {"zen-meerkat": {"url": "http://127.0.0.1:8080/mcp"}}}`.
