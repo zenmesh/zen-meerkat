@@ -114,7 +114,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 		"CVE-CRIT-NONKEV": {IsKEV: false, RiskScore: 91},
 		"CVE-LOW":         {IsKEV: false, RiskScore: 30},
 	}
-	got := MergeObservations(observations, enrich, false, 0, 0, false)
+	got := MergeObservations(observations, enrich, false, 0, 0, false, false)
 	if len(got) != 1 || got[0].CVE != "CVE-KEV" {
 		t.Fatalf("KEV-only merge = %v, want [CVE-KEV]", got)
 	}
@@ -125,7 +125,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 		t.Errorf("KEVSince = %q, want the KEV record date", got[0].KEVSince)
 	}
 	// --all keeps everything, ranked composite desc then CVE asc
-	all := MergeObservations(observations, enrich, true, 0, 0, false)
+	all := MergeObservations(observations, enrich, true, 0, 0, false, false)
 	if len(all) != 3 {
 		t.Fatalf("--all rows = %d, want 3", len(all))
 	}
@@ -134,7 +134,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 	}
 	// min-EPSS: the nil-EPSS row (no observation) must survive a zero
 	// threshold but is filtered by a positive one
-	strict := MergeObservations(observations, enrich, true, 0.5, 0, false)
+	strict := MergeObservations(observations, enrich, true, 0.5, 0, false, false)
 	if len(strict) != 1 || strict[0].CVE != "CVE-KEV" {
 		t.Errorf("min-epss rows = %v, want only the EPSS-observed KEV", strict)
 	}
@@ -173,17 +173,17 @@ func TestMergeObservationsNoFixFilter(t *testing.T) {
 		"CVE-NONKEV-NOFIX": {IsKEV: false, RiskScore: 40},
 	}
 	// the KEV-only view (the default): --no-fix keeps only the unfixable one
-	got := MergeObservations(observations, enrich, false, 0, 0, true)
+	got := MergeObservations(observations, enrich, false, 0, 0, true, false)
 	if len(got) != 1 || got[0].CVE != "CVE-KEV-NOFIX" {
 		t.Fatalf("--no-fix KEV rows = %v, want [CVE-KEV-NOFIX]", got)
 	}
 	// --all + --no-fix: every unfixable row regardless of KEV membership
-	all := MergeObservations(observations, enrich, true, 0, 0, true)
+	all := MergeObservations(observations, enrich, true, 0, 0, true, false)
 	if len(all) != 2 || all[0].CVE != "CVE-KEV-NOFIX" || all[1].CVE != "CVE-NONKEV-NOFIX" {
 		t.Fatalf("--all --no-fix rows = %v, want the two unfixable rows", all)
 	}
 	// without the flag the fixed row survives
-	plain := MergeObservations(observations, enrich, false, 0, 0, false)
+	plain := MergeObservations(observations, enrich, false, 0, 0, false, false)
 	if len(plain) != 2 {
 		t.Fatalf("plain KEV rows = %d, want 2 (the fixed row survives without --no-fix)", len(plain))
 	}
@@ -210,6 +210,28 @@ func TestRenderTableNoFixAndNotes(t *testing.T) {
 	}
 	if !contains(out, "note: fix data boundary: the FIXED IN column is scanner-sourced") {
 		t.Error("the fix-data boundary note is missing from the footer")
+	}
+}
+
+// The --fixable complement: the actionable urgent set (a fix exists —
+// the upgrade ticket goes out now), the partition of the KEV view.
+func TestMergeObservationsFixableFilter(t *testing.T) {
+	observations := []KevFinding{
+		{CVE: "CVE-KEV-NOFIX", CVSS: 9.8, IsKEV: true},
+		{CVE: "CVE-KEV-FIXED", CVSS: 9.5, FixedIn: []string{"1.2.3"}},
+	}
+	enrich := map[string]Enrichment{
+		"CVE-KEV-NOFIX": {IsKEV: true, KEVSince: "2026-01-01", RiskScore: 100},
+		"CVE-KEV-FIXED": {IsKEV: true, KEVSince: "2026-01-02", RiskScore: 90},
+	}
+	got := MergeObservations(observations, enrich, false, 0, 0, false, true)
+	if len(got) != 1 || got[0].CVE != "CVE-KEV-FIXED" {
+		t.Fatalf("--fixable rows = %v, want [CVE-KEV-FIXED]", got)
+	}
+	// the partition: --no-fix and --fixable never overlap
+	nf := MergeObservations(observations, enrich, false, 0, 0, true, false)
+	if len(nf) != 1 || nf[0].CVE != "CVE-KEV-NOFIX" {
+		t.Fatalf("--no-fix rows = %v", nf)
 	}
 }
 
