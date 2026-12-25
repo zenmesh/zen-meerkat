@@ -17,7 +17,7 @@ MCP, and CLI. Runs as a Kubernetes controller with CRD-native storage —
 ![zen-meerkat demo — real terminal recording on a disposable kind cluster: threat events stored as CRs, health check, live KEV search, real CISA KEV enrichment, the 33-check qualifier passing from inside the pod, and the cluster deleted](docs/assets/zen-meerkat-demo.gif)
 *Real terminal recording (~27s): a disposable kind cluster running Trivy Operator and zen-meerkat from the published chart (0.2.7). Trivy Operator scanned every workload and found **890 distinct CVEs**; zen-meerkat's collectors ran against the live NVD, CISA KEV and GitHub Advisory feeds. Typed commands, live outputs: the VulnerabilityReports, one command — `kubectl zen-meerkat kev list`, just a kubeconfig — and its ranked table of the actively-exploited subset with the affected workloads and fixed-in versions, closing with the footer that names the enrichment source and the collector freshness. Cut from the recording (and disclosed here): the cluster, Trivy Operator and chart setup, and the scan and collector waits. Nothing else is staged — every row and number is the live output of the released 0.2.7 binaries.*
 
-**Status: 0.2.9, released (Apache-2.0).** The code is real and tested
+**Status: 0.2.10, released (Apache-2.0).** The code is real and tested
 (deterministic qualifier, 33-check battery, adversarial injection probes,
 contract-differential receipt law, live-feed-tested ingestion). Verify the
 qualifier receipt of the release you pull before relying on it — see
@@ -107,7 +107,7 @@ no cluster, no databases, no Redis:
 
 ```console
 $ docker run --name meerkat --rm -p 127.0.0.1:8080:8080 \
-    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.9
+    -e COLLECTORS_ENABLED=false ghcr.io/zenmesh/zen-meerkat:0.2.10
 # startup logs the storage mode loudly:
 #   WARN No in-cluster identity: durable CRD storage unavailable —
 #   running with the IN-MEMORY store (events are lost on restart).
@@ -148,7 +148,7 @@ and the least-privilege RBAC — there is nothing else to provision:
 
 ```console
 helm upgrade --install zen-meerkat oci://ghcr.io/zenmesh/charts/zen-meerkat \
-  --version 0.2.9 --namespace zen-meerkat --create-namespace
+  --version 0.2.10 --namespace zen-meerkat --create-namespace
 ```
 
 The chart references every credential from an existing Secret (never
@@ -303,8 +303,8 @@ catalog loaded before trusting `is_kev` verdicts.
 One command, anonymously — no account, no clone:
 
 ```bash
-scripts/verify-release.sh 0.2.9           # human-readable summary
-scripts/verify-release.sh 0.2.9 --json    # machine-readable (per-check pass/fail)
+scripts/verify-release.sh 0.2.10           # human-readable summary
+scripts/verify-release.sh 0.2.10 --json    # machine-readable (per-check pass/fail)
 ```
 
 The released artifacts prove themselves: archive hashes against
@@ -364,7 +364,7 @@ live-cluster evidence and is never presented as such.
 
 ## Limitations and honest scope
 
-- **Early 0.x**: 0.2.9 is current; expect API and storage changes between
+- **Early 0.x**: 0.2.10 is current; expect API and storage changes between
   0.x releases (see [CHANGELOG.md](CHANGELOG.md)). Licensed
   [Apache-2.0](LICENSE).
 - **No per-feed currentness on the API yet** (the law library exists; the

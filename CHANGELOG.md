@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.10] — 2026-12-25
+
+### Added
+
+- **`kev list --no-fix`** — the "in KEV, no fix reported for the scanned artifacts" operational set (vendor workaround + revisit date, not an upgrade ticket). An empty `FixedIn` is a scanner-sourced fact, never feed data. (#53)
+- **`kev list --fixable`** — the complement: the actionable urgent set (a fix exists — the upgrade ticket goes out now). Composable with `--fail-on-kev`: the CI gate then fires on the fixable rows only — page when there is something actionable, stay silent on the unfixable set. Mutual exclusivity enforced at usage (#54).
+- **The honest-scope notes in the kev report** — the footer and the JSON (`KevReport.Notes`) now carry: the undetected-package boundary ("a CVE missing from the list can also mean an undetected package, never that none exist") and the fix-data boundary ("the FIXED IN column is scanner-sourced; meerkat's enrichment does not carry fix data"). (#53)
+
+### Fixed
+
+- **The FIXED IN cell states the absence**: an empty fixed version now renders `no fix listed` instead of a blank that reads as not-applicable. (#53)
+
+### Credit
+
+- The set was proposed with disclosure by a Runtimez engineer on the discuss.k8s.io thread — field reports from real clusters shaped this release.
+
 ## [0.2.9] — 2026-12-23
 
 ### Added
