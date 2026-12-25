@@ -1,29 +1,254 @@
 {
+  "title": "zen-meerkat — KEV / EPSS threat intelligence",
   "uid": "zen-meerkat-overview",
-  "title": "zen-meerkat \u2014 threat intelligence overview",
-  "description": "The meerkat panels: KEV exposure, severity mix, collector freshness and the API surface. Alerts that pair with this dashboard ship in examples/observability/prometheus-alerts.yml.",
+  "schemaVersion": 39,
+  "refresh": "5m",
   "tags": [
     "zen-meerkat",
     "kubernetes",
-    "security"
+    "security",
+    "kev",
+    "epss",
+    "trivy",
+    "threat-intelligence"
   ],
-  "timezone": "browser",
-  "schemaVersion": 39,
-  "refresh": "5m",
+  "description": "zen-meerkat threat intelligence: collector freshness (trust first), the CISA KEV slice, severity trends, and the Trivy Operator correlation row. QUESTION-FIRST: every panel answers an on-call question — exploited? where? how fresh is this data? Scope is stated in the dashboard itself: this shows what Trivy Operator reported and what meerkat collected — a CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), never that none exist.",
   "time": {
     "from": "now-24h",
     "to": "now"
   },
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Datasource"
+      },
+      {
+        "name": "poll_hours",
+        "type": "custom",
+        "label": "Collector cadence (h)",
+        "query": "1,6,12,24",
+        "current": {
+          "text": "24",
+          "value": "24"
+        },
+        "description": "Your POLL_INTERVAL_HOURS. The freshness panels go red beyond 2x this value — adjust to your feed cadence."
+      },
+      {
+        "name": "trivy_vuln_metric",
+        "type": "textbox",
+        "label": "Trivy vuln metric name",
+        "query": "trivy_image_vulnerabilities",
+        "current": {
+          "text": "trivy_image_vulnerabilities",
+          "value": "trivy_image_vulnerabilities"
+        },
+        "description": "The vulnerability metric YOUR Trivy Operator exports. Names vary by operator version: trivy_image_vulnerabilities (older), trivy_operator_* families (newer, per-resource labels opt-in via metrics.resourceLabels). Verify against your operator's /metrics."
+      }
+    ]
+  },
   "panels": [
+    {
+      "id": 100,
+      "type": "text",
+      "title": "SCOPE — read this before trusting any green panel",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**This dashboard shows what Trivy Operator reported and what meerkat collected.** A CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), **never that none exist**. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data. Collector freshness is the trust gate: do not trust the KEV/EPSS panels while a collector is stale or failed."
+      }
+    },
     {
       "id": 1,
       "type": "stat",
-      "title": "Known Exploited Vulnerabilities (CISA KEV)",
+      "title": "Collector freshness — NVD",
+      "description": "Seconds since the NVD collector last completed a run. Red beyond 2x your collector cadence ($poll_hours h) — a green board fed by dead collectors must be impossible to misread. No data = the collector has never completed a run.",
       "gridPos": {
-        "h": 6,
-        "w": 6,
         "x": 0,
-        "y": 0
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"nvd\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 7200
+              },
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": ".*",
+            "rename": "NVD last run"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Collector freshness — CISA KEV",
+      "description": "Seconds since the CISA KEV collector last completed. The KEV slice answers go stale with this one.",
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"cisa_kev\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 7200
+              },
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": ".*",
+            "rename": "CISA KEV last run"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Collector freshness — GitHub Advisory",
+      "description": "Seconds since the GitHub Advisory collector last completed.",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"github_advisory\"}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 7200
+              },
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "transformations": [
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": ".*",
+            "rename": "GHSA last run"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "KEV-listed advisories held",
+      "description": "The CISA KEV slice meerkat holds. The per-advisor ranking (composite score, EPSS, fix state) lives in `kubectl zen-meerkat kev list` — per-CVE labels are excluded from metrics by the cardinality law, so no metric panel can honestly rank them.",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
@@ -31,222 +256,192 @@
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 50
-              },
-              {
-                "color": "red",
-                "value": 200
-              }
-            ]
-          }
-        }
-      },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
+        "colorMode": "value",
+        "graphMode": "area"
       }
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "Threat events stored (total)",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 6,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "sum(meerkat_threat_events_stored_total)",
-          "refId": "A"
-        }
-      ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Collector freshness (seconds since last run)",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 12,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "time() - max(meerkat_collector_last_run_timestamp_seconds)",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 93600
-              },
-              {
-                "color": "red",
-                "value": 180000
-              }
-            ]
-          },
-          "unit": "s"
-        }
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 4,
+      "id": 11,
       "type": "barchart",
-      "title": "Events by severity (current)",
+      "title": "Threat events by severity (current)",
+      "description": "The store's severity distribution. No data with collectors running = honest zero (nothing collected yet); no data with collectors stale = trust nothing above.",
       "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 18,
-        "y": 0
+        "x": 6,
+        "y": 7,
+        "w": 9,
+        "h": 4
       },
       "targets": [
         {
           "expr": "meerkat_threat_events_by_severity",
-          "refId": "A",
-          "legendFormat": "{{severity}}"
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "timeseries",
-      "title": "Events collected per feed (rate)",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 6
-      },
-      "targets": [
-        {
-          "expr": "sum by (collector) (rate(meerkat_collector_events_collected_total[6h]))",
-          "refId": "A",
-          "legendFormat": "{{collector}}"
-        }
-      ]
-    },
-    {
-      "id": 6,
-      "type": "timeseries",
-      "title": "Collector runs by status (rate)",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 6
-      },
-      "targets": [
-        {
-          "expr": "sum by (collector, status) (rate(meerkat_collector_runs_total[6h]))",
-          "refId": "A",
-          "legendFormat": "{{collector}} {{status}}"
-        }
-      ]
-    },
-    {
-      "id": 7,
-      "type": "timeseries",
-      "title": "API request rate by status",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 14
-      },
-      "targets": [
-        {
-          "expr": "sum by (status) (rate(meerkat_api_requests_total[15m]))",
-          "refId": "A",
-          "legendFormat": "HTTP {{status}}"
-        }
-      ]
-    },
-    {
-      "id": 8,
-      "type": "timeseries",
-      "title": "API latency (p95)",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 14
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(meerkat_api_request_duration_seconds_bucket[15m])))",
-          "refId": "A",
-          "legendFormat": "p95"
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       }
     },
     {
-      "id": 9,
-      "type": "timeseries",
-      "title": "EPSS enrichment (rate + cache size)",
+      "id": 12,
+      "type": "stat",
+      "title": "New KEV events stored (24h)",
+      "description": "increase() on the CISA_KEV-sourced stored counter over 24h. The score ranking of the new arrivals = `kev list` (no per-CVE metric labels — the cardinality law).",
       "gridPos": {
-        "h": 7,
-        "w": 24,
-        "x": 0,
-        "y": 22
+        "x": 15,
+        "y": 7,
+        "w": 9,
+        "h": 4
       },
       "targets": [
         {
-          "expr": "rate(meerkat_epss_enriched_total[15m])",
-          "refId": "A",
-          "legendFormat": "enriched/s"
-        },
-        {
-          "expr": "meerkat_epss_cache_size",
-          "refId": "B",
-          "legendFormat": "cache size"
+          "expr": "sum(increase(meerkat_threat_events_stored_total{source=\"CISA_KEV\"}[24h]))",
+          "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Threat events stored by source and severity (rate)",
+      "description": "The collection flow: what arrived, from which feed, at what severity. Zero rate with stale collectors above = the collectors are the problem, not the threat landscape.",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (source, severity) (rate(meerkat_threat_events_stored_total[6h]))",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Collector runs by status (rate)",
+      "description": "failed/partial runs here are why the freshness row goes red. partial = a feed answered but incompletely — the receipts record it.",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (collector, status) (rate(meerkat_collector_runs_total[6h]))",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "text",
+      "title": "Trivy Operator correlation — two sources, joined honestly",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**meerkat says what is exploited; Trivy says where it runs.** These are two independent sources shown side by side — the correlation happens in your head or in Grafana transformations, never faked inside one server. ⚠️ **Metric names vary by Trivy Operator version** (`trivy_image_vulnerabilities` on the older operators; `trivy_operator_*` families on newer; per-resource labels are opt-in via `metrics.resourceLabels`). Set the `trivy_vuln_metric` variable to YOUR operator's metric name — verified against `/metrics` on your trivy-operator pod. If your operator exposes no vulnerability metrics, these panels stay empty honestly: the `kev list` CLI cross-reference is the reliable join."
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Trivy: vulnerabilities by severity (your metric name)",
+      "description": "SIDE-BY-SIDE with meerkat's severity trend above. Uses the $trivy_vuln_metric variable — set it to the metric YOUR operator exports. No data = your operator exposes no vulnerability metrics (opt-in) or no reports exist — check the operator pod's /metrics before trusting anything above.",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (severity) ($trivy_vuln_metric)",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "stat",
+      "title": "Trivy: total vulnerabilities (your metric name)",
+      "description": "The scanner's total over the same window. Compare against meerkat's KEV slice above: exploited (meerkat) vs present (Trivy) are different questions.",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "sum($trivy_vuln_metric)",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none"
+      }
     }
-  ]
+  ],
+  "templatingListExtra": null
 }

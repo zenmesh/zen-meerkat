@@ -31,6 +31,23 @@ groups:
           summary: "zen-meerkat collector {{ $labels.collector }} silent for 50+ hours"
           description: "Two daily cycles missed. The enrichment thresholds (KEV ∧ CVSS, EPSS) are being evaluated against aging data."
 
+  - name: zen-meerkat.kev-arrival
+    rules:
+      # A new KEV-listed advisory entered the store. The score ranking of the
+      # new arrival is NOT metric-expressible (no per-CVE labels — the
+      # cardinality law): the check is `kubectl zen-meerkat kev list` right
+      # after this fires. Awareness, not a page — the actionable urgent queue
+      # is the `--fixable --fail-on-kev` CI gate.
+      - alert: MeerkatKevNewEvent
+        expr: |
+          sum(increase(meerkat_threat_events_stored_total{source="CISA_KEV"}[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "zen-meerkat stored new CISA KEV-listed advisories in the last hour ({{ $value | humanize }})"
+          description: "New actively-exploited advisories are in the store. Check `kubectl zen-meerkat kev list` for the composite-score ranking and `--no-fix` for the unfixable set (vendor workaround + revisit date). Scope: meerkat shows what the feeds collected — an advisory missing here can mean an undetected package, never that none exist. Runbook: examples/observability/README.md."
+
   - name: zen-meerkat.collection
     rules:
       - alert: MeerkatCollectorFailing

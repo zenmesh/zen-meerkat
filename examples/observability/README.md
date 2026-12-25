@@ -53,3 +53,24 @@ Prometheus datasource. The dashboard uid is pinned
 - `prometheus-alerts.yml` — drop into your `rule_files` path.
 - `grafana-zen-meerkat-overview.json` — import or drop into
   `/var/lib/grafana/dashboards` (provisioning).
+
+
+## Grafana dashboard — question-first (zen-meerkat overview)
+
+`grafana-zen-meerkat-overview.json` is built **panel-per-on-call-question**, not as a wall of graphs. The order is deliberate:
+
+1. **SCOPE text panel (top, always visible)** — what this dashboard shows and what it can never show: a CVE missing here can mean an undetected package (a runtime unpacked from a tarball), never that none exist. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data.
+2. **Collector freshness row (trust first)** — one stat per collector (NVD, CISA KEV, GitHub Advisory): seconds since the last completed run, red beyond 2x the cadence you set in the `$poll_hours` variable. A green board fed by dead collectors must be impossible to misread.
+3. **The KEV answer** — the KEV slice held, the severity distribution, the new-KEV arrivals over 24h. The per-advisor ranking (composite score, EPSS, fix state) is `kubectl zen-meerkat kev list` — per-CVE labels are excluded from metrics by the cardinality law, so no metric panel can honestly rank advisories.
+4. **The collection flow** — the stored events by source/severity and the runs by status: failed/partial runs here are why the freshness row goes red.
+5. **The Trivy correlation row (side by side)** — meerkat says what is exploited, Trivy says where it runs. Two independent sources, the join in the query layer, never faked inside one server. The metric names vary by Trivy Operator version (`trivy_image_vulnerabilities` older; `trivy_operator_*` newer, per-resource labels opt-in via `metrics.resourceLabels`) — set the `$trivy_vuln_metric` variable to YOUR operator's metric, verified against the operator pod's `/metrics`. If your operator exposes none, the panels stay empty honestly: the `kev list` CLI cross-reference is the reliable join.
+
+**Import**: Grafana → Dashboards → Import → the JSON file (provision via the sidecar label `grafana_dashboard: "1"` if you run the Grafana operator). The datasource variable picks your Prometheus.
+
+**Release status**: the question-first dashboard ships with the repo (the examples import into any Grafana against your meerkat's :9090/metrics). The 0.2.9 release notes do not reference this file — the dashboard is examples-shipped, not chart-packaged; import manually or provision by sidecar.
+
+**No-data states say why**: the descriptions distinguish "no data — collectors not running" from honest zero. Blank panels are a defect; report them.
+
+### Alert rules
+
+`prometheus-alerts.yml` carries the freshness trust gate (26h/50h stale), the failed-run detector, and **MeerkatKevNewEvent** — a new KEV-listed advisory entered the store in the last hour. The score ranking of the new arrival is NOT metric-expressible (no per-CVE labels — the cardinality law): the rule's description points at `kev list` and `--no-fix` for the follow-up. Awareness, not a page — the actionable urgent queue is the `--fixable --fail-on-kev` CI gate. Validate changes with `promtool check rules` (the negative control: the stale rule fires on an old timestamp, silent on fresh — proven in the fixture data below).
