@@ -223,7 +223,7 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 		}
 		sort.SliceStable(parsed.Events, func(i, j int) bool { return parsed.Events[i].RiskScore > parsed.Events[j].RiskScore })
 		return map[string]interface{}{
-			"note":       "the CISA KEV-listed advisories meerkat holds, ordered by the composite risk score (highest first); honest absence: an empty list means no KEV advisories were collected yet, never that none exist. The workload cross-reference lives in the `kev list` CLI command.",
+			"note":       "the CISA KEV-listed advisories meerkat holds, ordered by the composite risk score (highest first); honest absence: an empty list means no KEV advisories were collected yet, never that none exist. These store events do NOT carry fixed-version state — the fix/no-fix split (the scanner-sourced FIXED IN, the --no-fix filter) lives in the `kev list` CLI command.",
 			"count":      len(parsed.Events),
 			"storeTotal": parsed.Total,
 			"events":     parsed.Events,

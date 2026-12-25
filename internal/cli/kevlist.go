@@ -99,6 +99,7 @@ type KevReport struct {
 	Summary   KevSummary   `json:"summary"`
 	Skipped   []SkippedNS  `json:"skipped"`
 	CVEs      []KevFinding `json:"cves"`
+	Notes     []string     `json:"notes,omitempty"` // the honest-scope notes (the undetected-package boundary, the fix-data boundary)
 }
 
 // Enrichment is what zen-meerkat knows about one CVE. EPSS is a pointer:
@@ -118,6 +119,7 @@ type kevOpts struct {
 	showAll       bool
 	minEPSS       float64
 	minScore      float64
+	noFix         bool
 	output        string
 	failOnKEV     bool
 	server        string
@@ -131,7 +133,7 @@ type kevOpts struct {
 // grammar exit-code law).
 func KEVCmd(args []string) int {
 	if len(args) == 0 || args[0] != "list" {
-		fmt.Fprintln(os.Stderr, "usage: meerkat kev list [-A] [-n NS] [--all] [--min-epss F] [--min-score F] [-o json|yaml|table] [--fail-on-kev] [--server URL] [--kubeconfig F] [--context N]")
+		fmt.Fprintln(os.Stderr, "usage: meerkat kev list [-A] [-n NS] [--all] [--min-epss F] [--min-score F] [--no-fix] [-o json|yaml|table] [--fail-on-kev] [--server URL] [--kubeconfig F] [--context N]")
 		return ExitUsage
 	}
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
@@ -141,6 +143,7 @@ func KEVCmd(args []string) int {
 	showAll := fs.Bool("all", false, "show all enriched CVEs, not only KEV-listed ones")
 	minEPSS := fs.Float64("min-epss", 0, "filter by EPSS probability threshold")
 	minScore := fs.Float64("min-score", 0, "filter by composite risk-score threshold")
+	noFix := fs.Bool("no-fix", false, "keep only findings with NO fixed version reported for the scanned artifacts (a different operational job: vendor workaround + revisit date, not an upgrade ticket)")
 	output := fs.String("o", "table", "output format: json|yaml|table")
 	failOnKEV := fs.Bool("fail-on-kev", false, "exit 1 if any KEV CVE is present (a CI gate); findings alone are exit 0")
 	server := fs.String("server", "", "zen-meerkat API endpoint; default: discover the in-cluster meerkat Service, else read ThreatEvent CRs")
@@ -159,6 +162,7 @@ func KEVCmd(args []string) int {
 		showAll:       *showAll,
 		minEPSS:       *minEPSS,
 		minScore:      *minScore,
+		noFix:         *noFix,
 		output:        *output,
 		failOnKEV:     *failOnKEV,
 		server:        *server,
@@ -265,7 +269,7 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 	}
 
 	// 4. merge, filter, rank.
-	findings := MergeObservations(observations, enrich, o.showAll, o.minEPSS, o.minScore)
+	findings := MergeObservations(observations, enrich, o.showAll, o.minEPSS, o.minScore, o.noFix)
 
 	rep := KevReport{
 		Schema:    kevSchemaID,
@@ -280,6 +284,10 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 		},
 		Skipped: skipped,
 		CVEs:    findings,
+		Notes: []string{
+			"scope: this report shows what Trivy Operator reported — a CVE missing from the list can also mean an undetected package (e.g. a runtime unpacked from a tarball), never that none exist",
+			"fix data boundary: the FIXED IN column is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed for the scanned artifacts",
+		},
 	}
 
 	// 5. print.
@@ -649,7 +657,7 @@ func enrichViaCRs(client *kevClient, findings []KevFinding) (map[string]Enrichme
 // MergeObservations joins the deduplicated scan observations with the
 // enrichment, applies the filters, and ranks (composite desc, CVE asc).
 func MergeObservations(observations []KevFinding, enrich map[string]Enrichment,
-	showAll bool, minEPSS, minScore float64) []KevFinding {
+	showAll bool, minEPSS, minScore float64, noFix bool) []KevFinding {
 	out := make([]KevFinding, 0, len(observations))
 	for _, f := range observations {
 		if e, ok := enrich[f.CVE]; ok {
@@ -670,6 +678,13 @@ func MergeObservations(observations []KevFinding, enrich map[string]Enrichment,
 			continue
 		}
 		if minScore > 0 && f.RiskScore < minScore {
+			continue
+		}
+		// --no-fix: the "in KEV, no fixed version reported" operational set —
+		// these need a vendor workaround and a revisit date, not an upgrade
+		// ticket. An empty FixedIn means the scanned artifacts' versions have
+		// no fix reported; it is a scanner-sourced fact, never feed data.
+		if noFix && len(f.FixedIn) > 0 {
 			continue
 		}
 		out = append(out, f)
@@ -712,7 +727,10 @@ func RenderTable(rep KevReport, verbose bool) string {
 		}
 		fixed := strings.Join(f.FixedIn, ", ")
 		if fixed == "" {
-			fixed = "-"
+			// the honest absence: the scanner saw the CVE but no fixed
+			// version was reported for the scanned artifacts — stated, not
+			// blank (a blank cell reads as "not applicable")
+			fixed = "no fix listed"
 		}
 		fmt.Fprintf(&b, "%-18s %-6.1f %-7s %-6.1f %-22s %-18s %-10d %d\n",
 			f.CVE, f.CVSS, epss, f.RiskScore, kevSince, fixed, len(f.Workloads), len(f.Namespaces))
@@ -734,6 +752,9 @@ func RenderTable(rep KevReport, verbose bool) string {
 	fmt.Fprintf(&b, "\n%d CVEs scanned · %d KEV-listed · %d namespaces scanned · %d skipped · %d Trivy reports · enrichment source: %s · meerkat data: %s\n",
 		rep.Summary.CVEsScanned, rep.Summary.KEVCount, rep.Summary.NamespacesScanned,
 		rep.Summary.NamespacesSkipped, rep.Summary.ReportsFound, rep.Source, fresh)
+	for _, note := range rep.Notes {
+		fmt.Fprintf(&b, "note: %s\n", note)
+	}
 	return b.String()
 }
 

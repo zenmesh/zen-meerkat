@@ -399,7 +399,7 @@ serves — one implementation, two transports.
 | `threat_events_list` | the most recent advisories held, with the composite risk score |
 | `threat_events_search` | the advisory slice by CVE, severity, source or KEV membership |
 | `threat_event_get` | one full advisory: references, components, timestamps, actions |
-| `kev_events_ranked` | **the actively-exploited answer**: the CISA KEV-listed advisories in the store, ordered by the composite risk score (highest first). Honest absence: an empty list means none were collected yet, never that none exist. The workload cross-reference ("what affects YOUR workloads") stays in the `kev list` CLI command, which walks Trivy Operator VulnerabilityReports client-side |
+| `kev_events_ranked` | **the actively-exploited answer**: the CISA KEV-listed advisories in the store, ordered by the composite risk score (highest first). Honest absence: an empty list means none were collected yet, never that none exist. The store events do NOT carry fixed-version state — the fix/no-fix split (scanner-sourced, the `--no-fix` filter) lives in the `kev list` CLI command, which walks Trivy Operator VulnerabilityReports client-side |
 | `collectors_status` | **the collector freshness receipts**: per collector — status (success/partial/failed), events collected vs stored, duration — read this before trusting any advisory answer |
 
 Client config (any MCP client):
@@ -427,7 +427,8 @@ server adds no privilege of its own. Unlistable state is honest
 ## One-command cluster KEV report
 
 ```bash
-kubectl zen-meerkat kev list    # the one command — just your kubeconfig
+kubectl zen-meerkat kev list          # the one command — just your kubeconfig
+kubectl zen-meerkat kev list --no-fix  # the "in KEV, no fix reported" set (vendor workaround + revisit date, not an upgrade ticket)
 ```
 
 The plugin discovers the zen-meerkat Service by its chart label and
