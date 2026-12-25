@@ -114,7 +114,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 		"CVE-CRIT-NONKEV": {IsKEV: false, RiskScore: 91},
 		"CVE-LOW":         {IsKEV: false, RiskScore: 30},
 	}
-	got := MergeObservations(observations, enrich, false, 0, 0)
+	got := MergeObservations(observations, enrich, false, 0, 0, false)
 	if len(got) != 1 || got[0].CVE != "CVE-KEV" {
 		t.Fatalf("KEV-only merge = %v, want [CVE-KEV]", got)
 	}
@@ -125,7 +125,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 		t.Errorf("KEVSince = %q, want the KEV record date", got[0].KEVSince)
 	}
 	// --all keeps everything, ranked composite desc then CVE asc
-	all := MergeObservations(observations, enrich, true, 0, 0)
+	all := MergeObservations(observations, enrich, true, 0, 0, false)
 	if len(all) != 3 {
 		t.Fatalf("--all rows = %d, want 3", len(all))
 	}
@@ -134,7 +134,7 @@ func TestMergeObservationsFiltersAndRanks(t *testing.T) {
 	}
 	// min-EPSS: the nil-EPSS row (no observation) must survive a zero
 	// threshold but is filtered by a positive one
-	strict := MergeObservations(observations, enrich, true, 0.5, 0)
+	strict := MergeObservations(observations, enrich, true, 0.5, 0, false)
 	if len(strict) != 1 || strict[0].CVE != "CVE-KEV" {
 		t.Errorf("min-epss rows = %v, want only the EPSS-observed KEV", strict)
 	}
@@ -155,6 +155,61 @@ func TestRenderTable(t *testing.T) {
 	out2 := RenderTable(rep2, false)
 	if !contains(out2, "3 CVEs scanned") || !contains(out2, "meerkat data: fresh") {
 		t.Error("the footer is missing totals or freshness")
+	}
+}
+
+// The --no-fix filter: the "in KEV, no fixed version reported" operational
+// set — a different job (vendor workaround + revisit date) from the
+// upgrade-ticket rows. An empty FixedIn is a scanner-sourced fact.
+func TestMergeObservationsNoFixFilter(t *testing.T) {
+	observations := []KevFinding{
+		{CVE: "CVE-KEV-NOFIX", CVSS: 9.8, IsKEV: true},
+		{CVE: "CVE-KEV-FIXED", CVSS: 9.5, FixedIn: []string{"1.2.3"}},
+		{CVE: "CVE-NONKEV-NOFIX", CVSS: 5.0},
+	}
+	enrich := map[string]Enrichment{
+		"CVE-KEV-NOFIX":    {IsKEV: true, KEVSince: "2026-01-01", RiskScore: 100},
+		"CVE-KEV-FIXED":    {IsKEV: true, KEVSince: "2026-01-02", RiskScore: 90},
+		"CVE-NONKEV-NOFIX": {IsKEV: false, RiskScore: 40},
+	}
+	// the KEV-only view (the default): --no-fix keeps only the unfixable one
+	got := MergeObservations(observations, enrich, false, 0, 0, true)
+	if len(got) != 1 || got[0].CVE != "CVE-KEV-NOFIX" {
+		t.Fatalf("--no-fix KEV rows = %v, want [CVE-KEV-NOFIX]", got)
+	}
+	// --all + --no-fix: every unfixable row regardless of KEV membership
+	all := MergeObservations(observations, enrich, true, 0, 0, true)
+	if len(all) != 2 || all[0].CVE != "CVE-KEV-NOFIX" || all[1].CVE != "CVE-NONKEV-NOFIX" {
+		t.Fatalf("--all --no-fix rows = %v, want the two unfixable rows", all)
+	}
+	// without the flag the fixed row survives
+	plain := MergeObservations(observations, enrich, false, 0, 0, false)
+	if len(plain) != 2 {
+		t.Fatalf("plain KEV rows = %d, want 2 (the fixed row survives without --no-fix)", len(plain))
+	}
+}
+
+// The FIXED IN cell states the absence ("no fix listed") instead of a
+// blank that reads as not-applicable; the footer carries the honest-scope
+// notes (the undetected-package boundary + the fix-data boundary).
+func TestRenderTableNoFixAndNotes(t *testing.T) {
+	rep := KevReport{Schema: kevSchemaID, Source: "meerkat-api",
+		Freshness: Freshness{Status: "fresh"},
+		Summary:   KevSummary{CVEsScanned: 1, KEVCount: 1, NamespacesScanned: 1, ReportsFound: 2},
+		CVEs:      []KevFinding{{CVE: "CVE-2026-9999", CVSS: 9.8, IsKEV: true, RiskScore: 100}},
+		Notes: []string{
+			"scope: this report shows what Trivy Operator reported",
+			"fix data boundary: the FIXED IN column is scanner-sourced",
+		}}
+	out := RenderTable(rep, false)
+	if !contains(out, "no fix listed") {
+		t.Error("the empty FIXED IN cell must state the absence, not render blank")
+	}
+	if !contains(out, "note: scope: this report shows what Trivy Operator reported") {
+		t.Error("the undetected-package note is missing from the footer")
+	}
+	if !contains(out, "note: fix data boundary: the FIXED IN column is scanner-sourced") {
+		t.Error("the fix-data boundary note is missing from the footer")
 	}
 }
 
