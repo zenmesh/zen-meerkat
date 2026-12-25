@@ -428,7 +428,8 @@ server adds no privilege of its own. Unlistable state is honest
 
 ```bash
 kubectl zen-meerkat kev list          # the one command — just your kubeconfig
-kubectl zen-meerkat kev list --no-fix  # the "in KEV, no fix reported" set (vendor workaround + revisit date, not an upgrade ticket)
+kubectl zen-meerkat kev list --no-fix   # the "in KEV, no fix reported" set (vendor workaround + revisit date, not an upgrade ticket)
+kubectl zen-meerkat kev list --fixable  # the actionable urgent set (a fix exists — the upgrade ticket goes out now); with --fail-on-kev it gates on the fixable rows only
 ```
 
 The plugin discovers the zen-meerkat Service by its chart label and

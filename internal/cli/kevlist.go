@@ -120,6 +120,7 @@ type kevOpts struct {
 	minEPSS       float64
 	minScore      float64
 	noFix         bool
+	fixable       bool
 	output        string
 	failOnKEV     bool
 	server        string
@@ -133,7 +134,7 @@ type kevOpts struct {
 // grammar exit-code law).
 func KEVCmd(args []string) int {
 	if len(args) == 0 || args[0] != "list" {
-		fmt.Fprintln(os.Stderr, "usage: meerkat kev list [-A] [-n NS] [--all] [--min-epss F] [--min-score F] [--no-fix] [-o json|yaml|table] [--fail-on-kev] [--server URL] [--kubeconfig F] [--context N]")
+		fmt.Fprintln(os.Stderr, "usage: meerkat kev list [-A] [-n NS] [--all] [--min-epss F] [--min-score F] [--no-fix|--fixable] [-o json|yaml|table] [--fail-on-kev] [--server URL] [--kubeconfig F] [--context N]")
 		return ExitUsage
 	}
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
@@ -144,6 +145,7 @@ func KEVCmd(args []string) int {
 	minEPSS := fs.Float64("min-epss", 0, "filter by EPSS probability threshold")
 	minScore := fs.Float64("min-score", 0, "filter by composite risk-score threshold")
 	noFix := fs.Bool("no-fix", false, "keep only findings with NO fixed version reported for the scanned artifacts (a different operational job: vendor workaround + revisit date, not an upgrade ticket)")
+	fixable := fs.Bool("fixable", false, "keep only findings WITH a fixed version reported — the actionable urgent set (the complement of --no-fix); composable with --fail-on-kev for the page-only-when-actionable gate")
 	output := fs.String("o", "table", "output format: json|yaml|table")
 	failOnKEV := fs.Bool("fail-on-kev", false, "exit 1 if any KEV CVE is present (a CI gate); findings alone are exit 0")
 	server := fs.String("server", "", "zen-meerkat API endpoint; default: discover the in-cluster meerkat Service, else read ThreatEvent CRs")
@@ -151,6 +153,12 @@ func KEVCmd(args []string) int {
 	kubeContext := fs.String("context", "", "kubeconfig context")
 	verbose := fs.Bool("verbose", false, "expand affected workload names")
 	if err := fs.Parse(args[1:]); err != nil {
+		return ExitUsage
+	}
+	// --no-fix and --fixable are complements: together they always yield an
+	// empty set, so the combination is a usage error, not a silent zero.
+	if *noFix && *fixable {
+		fmt.Fprintln(os.Stderr, "usage error: --no-fix and --fixable are complements — combining them always yields an empty set")
 		return ExitUsage
 	}
 	if fs.NArg() > 0 {
@@ -163,6 +171,7 @@ func KEVCmd(args []string) int {
 		minEPSS:       *minEPSS,
 		minScore:      *minScore,
 		noFix:         *noFix,
+		fixable:       *fixable,
 		output:        *output,
 		failOnKEV:     *failOnKEV,
 		server:        *server,
@@ -269,7 +278,7 @@ func runKevList(stdout, stderr io.Writer, o kevOpts) int {
 	}
 
 	// 4. merge, filter, rank.
-	findings := MergeObservations(observations, enrich, o.showAll, o.minEPSS, o.minScore, o.noFix)
+	findings := MergeObservations(observations, enrich, o.showAll, o.minEPSS, o.minScore, o.noFix, o.fixable)
 
 	rep := KevReport{
 		Schema:    kevSchemaID,
@@ -657,7 +666,7 @@ func enrichViaCRs(client *kevClient, findings []KevFinding) (map[string]Enrichme
 // MergeObservations joins the deduplicated scan observations with the
 // enrichment, applies the filters, and ranks (composite desc, CVE asc).
 func MergeObservations(observations []KevFinding, enrich map[string]Enrichment,
-	showAll bool, minEPSS, minScore float64, noFix bool) []KevFinding {
+	showAll bool, minEPSS, minScore float64, noFix, fixable bool) []KevFinding {
 	out := make([]KevFinding, 0, len(observations))
 	for _, f := range observations {
 		if e, ok := enrich[f.CVE]; ok {
@@ -685,6 +694,13 @@ func MergeObservations(observations []KevFinding, enrich map[string]Enrichment,
 		// ticket. An empty FixedIn means the scanned artifacts' versions have
 		// no fix reported; it is a scanner-sourced fact, never feed data.
 		if noFix && len(f.FixedIn) > 0 {
+			continue
+		}
+		// --fixable: the complement — the actionable urgent set (a fix exists,
+		// the upgrade ticket goes out now). Together with --fail-on-kev this
+		// gates on the fixable rows only: page when there is something
+		// actionable, stay silent on the unfixable workload-noise.
+		if fixable && len(f.FixedIn) == 0 {
 			continue
 		}
 		out = append(out, f)
