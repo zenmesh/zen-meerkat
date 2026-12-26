@@ -104,11 +104,16 @@ is your reviewed change:
 #    Helm, with the RBAC the meerkat CRDs need (see the note below)
 helm install zen-cleaner oci://ghcr.io/zenmesh/charts/zen-cleaner --version 0.1.29 \
   --namespace zen-cleaner-system --create-namespace \
-  --set rbac.targetKinds[0].group=meerkat.zen-mesh.io \
-  --set rbac.targetKinds[0].resource=threatevents \
-  --set rbac.targetKinds[1].group=meerkat.zen-mesh.io \
-  --set rbac.targetKinds[1].resource=collectorruns \
-  --set rbac.deleteNamespaces[0]=zen-meerkat
+  --values - <<'VALUES'
+rbac:
+  targetKinds:
+    - group: meerkat.zen-mesh.io
+      resource: threatevents
+    - group: meerkat.zen-mesh.io
+      resource: collectorruns
+  deleteNamespaces:
+    - zen-meerkat
+VALUES
 
 # 1. preview what WOULD be collected, before installing anything
 #    (the zen-cleaner CLI ships in the release archives; scan is read-only)
@@ -142,8 +147,9 @@ helm show crds oci://ghcr.io/zenmesh/charts/zen-cleaner --version <version> | ku
 The Helm path runs without the validating admission webhook (policy
 validation comes from the CRD schema and the controller's compile-time
 checks); the cert-manager webhook is the optional hardening path, documented
-in the zen-cleaner repository. `helm --set` with an index beyond the current
-list length creates a null entry — set every index explicitly, as above.
+in the zen-cleaner repository. If you pass the values with `--set` flags
+instead of the values block above, beware: a `--set` index beyond the
+current list length creates a null entry — set every index explicitly.
 
 The policies must live in the same namespace as the records — the chart
 runs zen-meerkat (and its CRD store) in the release namespace
