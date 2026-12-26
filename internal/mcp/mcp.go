@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"os"
+	"time"
 )
 
 const (
@@ -228,6 +230,46 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 			"storeTotal": parsed.Total,
 			"events":     parsed.Events,
 		}, nil
+	case "action_queues":
+		base := os.Getenv("ZEN_CORRELATE_API")
+		if strings.TrimSpace(base) == "" {
+			return map[string]interface{}{
+				"note":      "the correlation module is not configured for this instance: set ZEN_CORRELATE_API to the correlate service URL. Fix-state is scanner-sourced and the CVE × image × fixed-in join is the module's job — this MCP server never invents it. With the module absent, the honest state is disabled, not empty queues.",
+				"state":     "disabled",
+				"variant":   "kev",
+				"rows":      []interface{}{},
+			}, nil
+		}
+		variant := strings.TrimSpace(p["variant"])
+		if variant == "" {
+			variant = "kev"
+		}
+		if variant != "kev" && variant != "no-fix" && variant != "fixable" {
+			return nil, &rpcError{rpcInvalidParams, "variant must be kev | no-fix | fixable"}
+		}
+		client := &http.Client{Timeout: 15 * time.Second}
+		resp, err := client.Get(strings.TrimRight(base, "/") + "/v1/queues?variant=" + url.QueryEscape(variant))
+		if err != nil {
+			return map[string]interface{}{
+				"note":  "the correlation module is unreachable at " + base + " — the queues cannot be shown; this is a VISIBLE state, never a silent empty result",
+				"state": "unreachable",
+				"error": err.Error(),
+			}, nil
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return errResult(fmt.Sprintf("correlate: status %d", resp.StatusCode)), nil
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return errResult("correlate: read the response: " + err.Error()), nil
+		}
+		var doc map[string]interface{}
+		if err := json.Unmarshal(body, &doc); err != nil {
+			return errResult("correlate: unexpected response shape"), nil
+		}
+		doc["note"] = "fix data boundary: the FIXED IN field is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed. The queue's state field carries the module's freshness verdict; treat a stale/disabled state as absent data, never as a clean cluster."
+		return doc, nil
 	case "collectors_status":
 		code, body := callAPI(mux, http.MethodGet, "/api/v1/collectors/status")
 		if code != http.StatusOK {
@@ -268,5 +310,6 @@ func catalog() []descriptor {
 		{Name: "threat_event_get", Description: "One full threat event by id (read-only): the advisory's references, affected components, published/updated timestamps, the composite risk score and the action list — everything the ranked views summarize.", InputSchema: str(map[string]string{"id": "event identifier (CVE id or uuid)"}, "id")},
 		{Name: "kev_events_ranked", Description: "The actively-exploited answer: the CISA KEV-listed advisories meerkat holds, ordered by the composite risk score (highest risk first). Read-only and bounded. Honest absence: no KEV events in the store is reported as exactly that — never as 'no exploited vulnerabilities'. This is the store's KEV slice; the cross-referenced 'what affects your workloads' view is the `kev list` CLI command, which walks Trivy Operator VulnerabilityReports client-side.", InputSchema: str(map[string]string{"limit": "optional bound on rows (default 50)"})},
 		{Name: "collectors_status", Description: "The collector freshness receipts (read-only): the recent CollectorRun records per collector — status (success/partial/failed), events collected vs stored, duration — plus the severity counts. This is the trust surface: it answers 'how current is meerkat's view' before any advisory question is trusted.", InputSchema: str(nil)},
+		{Name: "action_queues", Description: "The operator action queues (read-only, requires the OPTIONAL correlation module): the CVE × image × workload rows for the three variants — kev (the risk-ranked actively-exploited set), no-fix (workaround queue: KEV with NO fixed version reported by the scanner), fixable (upgrade queue: KEV with a fix reported). Fix-state is scanner-sourced; meerkat's enrichment never carries it. Honest absence: with the module disabled, absent, or stale, the tool reports that state instead of empty queues — an empty queue means the module ran and found nothing to act on, never that the cluster is clean. Configured via ZEN_CORRELATE_API (the module's service URL).", InputSchema: str(map[string]string{"variant": "optional: kev (default) | no-fix | fixable"})},
 	}
 }

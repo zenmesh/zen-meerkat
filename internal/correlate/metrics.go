@@ -26,7 +26,7 @@ import (
 // queue variant (3 values) and the state (a fixed set). No per-CVE or
 // per-image label exists anywhere in this package — the cardinality test
 // asserts the total series count so a future edit cannot silently explode
-// it (the owner's boundary: aggregate metrics yes, per-CVE labels no).
+// it (the cardinality boundary: aggregate metrics yes, per-CVE labels no).
 
 var (
 	queueSize = prometheus.NewGaugeVec(

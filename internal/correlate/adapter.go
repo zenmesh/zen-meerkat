@@ -24,7 +24,7 @@
 //   - the module is off by default: without it the core install gains zero
 //     behavior, zero RBAC, and the dashboard's queues are honestly empty.
 //
-// Scanner adapters load as dynamic libraries (the owner's direction: Trivy,
+// Scanner adapters load as dynamic libraries (the design direction: Trivy,
 // Grype, Kubescape support grows without growing the core binary). The
 // loader verifies the adapter library's digest and version BEFORE load and
 // fails closed, visibly, on any mismatch — a bad adapter never produces

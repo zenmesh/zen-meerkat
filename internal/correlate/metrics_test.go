@@ -24,7 +24,7 @@ import (
 // THE CARDINALITY LAW: the module's metrics are bounded by construction —
 // 3 queue series + 1 timestamp + 5 state series + 1 counter, no matter how
 // many CVEs or images the cluster carries. No per-CVE or per-image label
-// may ever exist here (the owner's boundary).
+// may ever exist here (the cardinality boundary).
 func TestMetricsCardinalityBounded(t *testing.T) {
 	saved := recorder
 	defer func() { recorder = saved }()
