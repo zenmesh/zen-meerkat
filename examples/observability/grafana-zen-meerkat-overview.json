@@ -78,7 +78,7 @@
       },
       "targets": [
         {
-          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"NVD\"}",
+          "expr": "time() - max(meerkat_collector_last_run_timestamp_seconds{collector=\"NVD\"})",
           "refId": "A"
         }
       ],
@@ -136,7 +136,7 @@
       },
       "targets": [
         {
-          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"CISA_KEV\"}",
+          "expr": "time() - max(meerkat_collector_last_run_timestamp_seconds{collector=\"CISA_KEV\"})",
           "refId": "A"
         }
       ],
@@ -194,7 +194,7 @@
       },
       "targets": [
         {
-          "expr": "time() - meerkat_collector_last_run_timestamp_seconds{collector=\"GITHUB\"}",
+          "expr": "time() - max(meerkat_collector_last_run_timestamp_seconds{collector=\"GITHUB\"})",
           "refId": "A"
         }
       ],
