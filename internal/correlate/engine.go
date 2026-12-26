@@ -260,6 +260,14 @@ func (e *Engine) setState(st State, detail string) {
 	recorder.recordState(string(st))
 }
 
+// SetDetail records the adapter-mode note on the engine's visible detail
+// (the builtin fallback's refusal stays surfaced, never swallowed).
+func (e *Engine) SetDetail(detail string) {
+	e.mu.Lock()
+	e.detail = detail
+	e.mu.Unlock()
+}
+
 // Snapshot is the engine's current view (the API reads this).
 func (e *Engine) Snapshot() (map[string]Queue, Receipt, State, string) {
 	e.mu.Lock()

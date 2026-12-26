@@ -60,13 +60,29 @@ func main() {
 		os.Exit(2)
 	}
 	loader := correlate.Loader{Digests: map[string]string{*pluginPath: strings.ToLower(*digest)}}
-	adapter, err := loader.Load(*pluginPath)
+	var adapter correlate.ScannerAdapter
+	adapterMode := "library"
+	adapterNote := ""
+	loaded, err := loader.Load(*pluginPath)
 	if err != nil {
-		log.Printf("ADAPTER REFUSED: %v — the module stays down; queues are never silently degraded", err)
-		os.Exit(2)
+		// THE GO PLUGIN LAW: a package compiled into a plugin does not
+		// unify with the binary's static compilation of the same source,
+		// so a FIRST-PARTY adapter sharing internal types cannot type-
+		// assert across dlopen. The loader stays fail-closed (the refusal
+		// is logged and surfaced); the module then serves with the BUILT-IN
+		// trivy adapter — the queues are not degraded, and the state
+		// endpoint names the mode honestly. Third-party adapters (grype,
+		// kubescape) against the published adapter API do not duplicate
+		// internal packages and load through the same loader.
+		adapterNote = "the adapter library refused (" + err.Error() + ") — the built-in trivy adapter serves; the library path needs a build whose shared packages unify with this binary"
+		log.Printf("ADAPTER REFUSED: %v — falling back to the built-in trivy adapter (mode=builtin); the refusal stays visible on /v1/state", err)
+		adapter = correlate.TrivyAdapter{}
+		adapterMode = "builtin"
+	} else {
+		adapter = loaded
+		log.Printf("adapter loaded: %s (api %s, gvr %s.%s.%s)", adapter.ScannerName(), adapter.APIVersion(),
+			adapter.ReportGVR().Group, adapter.ReportGVR().Version, adapter.ReportGVR().Resource)
 	}
-	log.Printf("adapter loaded: %s (api %s, gvr %s.%s.%s)", adapter.ScannerName(), adapter.APIVersion(),
-		adapter.ReportGVR().Group, adapter.ReportGVR().Version, adapter.ReportGVR().Resource)
 
 	if *apiServer == "" {
 		log.Fatal("the meerkat API base URL is required (-meerkat-api)")
@@ -81,6 +97,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("start the engine: %v", err)
 	}
+	if adapterNote != "" {
+		engine.SetDetail(adapterNote)
+	}
+	log.Printf("adapter mode: %s", adapterMode)
 
 	srv := &http.Server{Addr: *listen, Handler: correlate.NewServer(engine), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("correlate API listening on %s", *listen)
