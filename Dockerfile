@@ -26,6 +26,24 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -ldflags "-s -w -X github.com/zenmesh/zen-meerkat/internal/qualify.stampedGeneration=${VCS_REVISION}" \
     -o /out/zen-meerkat ./cmd
 
+
+# The OPTIONAL correlation module (correlate.enabled=true in the chart):
+# the plugin loader uses dlopen, which requires CGO — the correlate binary
+# builds CGO_ENABLED=1 (musl) and ships beside the core server. The core
+# install never runs it (zero behavior change); the chart's correlate
+# workload mounts the digest-pinned adapter library and runs this binary.
+FROM ${BUILDER_IMAGE} AS correlate-builder
+RUN apk add --no-cache git gcc musl-dev
+    && adduser -D -s /bin/sh zenuser
+WORKDIR /build
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY plugin/ ./plugin/
+RUN CGO_ENABLED=1 go build -trimpath -o /out/zen-meerkat-correlate ./cmd/zen-meerkat-correlate \
+    && CGO_ENABLED=1 go build -tags correlateplugin -buildmode=plugin -trimpath -o /out/trivy-adapter.so ./plugin/trivy
+
 FROM alpine:${ALPINE_VERSION}
 # Upgrade base packages to the latest patched point releases within the
 # pinned minor (the floating base tag can lag a fix by one busybox patch;
@@ -35,6 +53,11 @@ RUN apk --no-cache upgrade \
     && adduser -D -s /bin/sh zenuser
 WORKDIR /home/zenuser
 COPY --from=builder /out/zen-meerkat ./zen-meerkat
+# the OPTIONAL correlation module artifacts (the chart's correlate workload
+# runs the correlate binary; the adapter .so is digest-pinned by the values
+# and the loader refuses unpinned loads)
+COPY --from=correlate-builder /out/zen-meerkat-correlate ./zen-meerkat-correlate
+COPY --from=correlate-builder /out/trivy-adapter.so ./adapters/trivy-adapter.so
 USER zenuser
 EXPOSE 8080 9090
 ENTRYPOINT ["/home/zenuser/zen-meerkat"]

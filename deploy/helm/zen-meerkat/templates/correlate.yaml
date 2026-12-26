@@ -1,0 +1,134 @@
+{{- if .Values.correlate.enabled }}
+{{- /* The OPTIONAL correlation module. Everything in this file exists only
+when correlate.enabled=true — a core install renders none of it (zero
+behavior/RBAC change). The adapter digest is REQUIRED: the loader refuses
+unpinned loads by design, so an enabled correlate without a digest is a
+chart render error, not a runtime surprise. */}}
+{{- if not .Values.correlate.adapter.digest }}
+{{- fail (printf "correlate.enabled=true requires correlate.adapter.digest — the loader refuses unpinned adapter loads by design (see values.yaml)") }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-correlate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: correlate
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-correlate-read
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+rules:
+  # the enabled scanner's report CRDs (trivy first; the adapter declares
+  # the GVR — the RBAC here covers the trivy operator's shape)
+  - apiGroups: ["aquasecurity.github.io"]
+    resources: ["vulnerabilityreports"]
+    verbs: ["get", "list", "watch"]
+  # the CollectorRun informer (the recompute trigger on new collector data)
+  - apiGroups: ["meerkat.zen-mesh.io"]
+    resources: ["collectorruns"]
+    verbs: ["get", "list", "watch"]
+  # unlistable namespaces are honest skips; the discovery needs the list
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-correlate-read
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-correlate-read
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-correlate
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-correlate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: correlate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: correlate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: correlate
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8090"
+    spec:
+      serviceAccountName: {{ .Release.Name }}-correlate
+      containers:
+        - name: correlate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          {{- if .Values.image.digest }}
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "--adapter=/home/zenuser/adapters/trivy-adapter.so"
+            - "--adapter-digest={{ .Values.correlate.adapter.digest }}"
+            - "--meerkat-api={{ .Values.correlate.apiServer }}"
+            - "--listen=:8090"
+            - "--staleness={{ .Values.correlate.staleness }}"
+          ports:
+            - name: api
+              containerPort: 8090
+            - name: metrics
+              containerPort: 9091
+          livenessProbe:
+            httpGet:
+              path: /v1/state
+              port: api
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /v1/state
+              port: api
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.correlate.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-correlate
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: correlate
+spec:
+  selector:
+    app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: correlate
+  ports:
+    - name: api
+      port: {{ .Values.correlate.service.port }}
+      targetPort: api
+{{- end }}
