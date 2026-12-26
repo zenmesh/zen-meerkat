@@ -57,12 +57,10 @@ func TestLoaderFailClosed(t *testing.T) {
 		if !strings.Contains(err.Error(), tc.wantRef) {
 			t.Errorf("%s: refusal %q does not carry %q", tc.name, err.Error(), tc.wantRef)
 		}
-		if le == nil {
-			var ok bool
-			le, ok = err.(*LoadError)
-			if !ok {
-				t.Errorf("%s: the refusal is not a typed LoadError", tc.name)
-			}
+		var ok bool
+		le, ok = err.(*LoadError)
+		if !ok {
+			t.Errorf("%s: the refusal is not a typed LoadError", tc.name)
 		}
 	}
 }

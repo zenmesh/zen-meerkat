@@ -129,7 +129,9 @@ func (a *apiEnricher) Enrich(ctx context.Context, cves []string) (map[string]cor
 			} `json:"enriched"`
 		}{}
 		derr := json.NewDecoder(resp.Body).Decode(&parsed)
-		resp.Body.Close()
+		if cerr := resp.Body.Close(); cerr != nil {
+			log.Printf("close the enrich response: %v", cerr)
+		}
 		if derr != nil {
 			return nil, correlate.Freshness{}, derr
 		}
@@ -150,7 +152,11 @@ func (a *apiEnricher) Enrich(ctx context.Context, cves []string) (map[string]cor
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+"/api/v1/collectors", nil)
 	if err == nil {
 		if resp, err := a.hc.Do(req); err == nil {
-			defer resp.Body.Close()
+			defer func() {
+				if cerr := resp.Body.Close(); cerr != nil {
+					log.Printf("close the freshness response: %v", cerr)
+				}
+			}()
 			parsed := struct {
 				Collectors []struct {
 					Name       string `json:"name"`
