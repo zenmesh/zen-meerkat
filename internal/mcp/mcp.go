@@ -10,12 +10,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"sort"
 	"strings"
-	"os"
 	"time"
 )
 
@@ -234,10 +235,10 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 		base := os.Getenv("ZEN_CORRELATE_API")
 		if strings.TrimSpace(base) == "" {
 			return map[string]interface{}{
-				"note":      "the correlation module is not configured for this instance: set ZEN_CORRELATE_API to the correlate service URL. Fix-state is scanner-sourced and the CVE × image × fixed-in join is the module's job — this MCP server never invents it. With the module absent, the honest state is disabled, not empty queues.",
-				"state":     "disabled",
-				"variant":   "kev",
-				"rows":      []interface{}{},
+				"note":    "the correlation module is not configured for this instance: set ZEN_CORRELATE_API to the correlate service URL. Fix-state is scanner-sourced and the CVE × image × fixed-in join is the module's job — this MCP server never invents it. With the module absent, the honest state is disabled, not empty queues.",
+				"state":   "disabled",
+				"variant": "kev",
+				"rows":    []interface{}{},
 			}, nil
 		}
 		variant := strings.TrimSpace(p["variant"])
@@ -256,7 +257,11 @@ func callTool(mux http.Handler, name string, args json.RawMessage) (interface{},
 				"error": err.Error(),
 			}, nil
 		}
-		defer resp.Body.Close()
+		defer func() {
+			if cerr := resp.Body.Close(); cerr != nil {
+				log.Printf("close the correlate response: %v", cerr)
+			}
+		}()
 		if resp.StatusCode != http.StatusOK {
 			return errResult(fmt.Sprintf("correlate: status %d", resp.StatusCode)), nil
 		}
