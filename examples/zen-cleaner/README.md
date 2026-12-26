@@ -100,10 +100,23 @@ controller reports matches and deletes nothing. The flip to real deletion
 is your reviewed change:
 
 ```bash
-# 0. install zen-cleaner (the controller that enforces these policies)
-kubectl apply -f https://github.com/zenmesh/zen-cleaner/releases/latest/download/zen-cleaner.yaml
+# 0. install zen-cleaner (the controller that enforces these policies) —
+#    Helm, with the RBAC the meerkat CRDs need (see the note below)
+helm install zen-cleaner oci://ghcr.io/zenmesh/charts/zen-cleaner --version 0.1.29 \
+  --namespace zen-cleaner-system --create-namespace \
+  --values - <<'VALUES'
+rbac:
+  targetKinds:
+    - group: meerkat.zen-mesh.io
+      resource: threatevents
+    - group: meerkat.zen-mesh.io
+      resource: collectorruns
+  deleteNamespaces:
+    - zen-meerkat
+VALUES
 
 # 1. preview what WOULD be collected, before installing anything
+#    (the zen-cleaner CLI ships in the release archives; scan is read-only)
 zen-cleaner scan -n zen-meerkat --older-than 720h --emit-policy > preview.yaml
 
 # 2. apply the profiles you picked
@@ -116,6 +129,27 @@ kubectl get zencleanerpolicies -n zen-meerkat -w
 
 # 4. flip dryRun: true -> false per policy, one reviewed commit at a time
 ```
+
+**Why the RBAC values are not optional:** the Helm chart authorizes only the
+kinds you list in `rbac.targetKinds` (default: `batch/jobs`) and deletes only
+in the namespaces you list in `rbac.deleteNamespaces`. A Helm-installed
+cleaner without these values has no grant for the meerkat CRDs — the profiles
+apply, but the controller cannot read or delete the records. Reads are always
+cluster-wide; deletion lands in the namespaces you list. Pin the chart version
+to the latest [zen-cleaner release](https://github.com/zenmesh/zen-cleaner/releases)
+and read its notes when upgrading: `helm upgrade` does not upgrade CRDs from
+`crds/`, so apply them explicitly first:
+
+```bash
+helm show crds oci://ghcr.io/zenmesh/charts/zen-cleaner --version <version> | kubectl apply -f -
+```
+
+The Helm path runs without the validating admission webhook (policy
+validation comes from the CRD schema and the controller's compile-time
+checks); the cert-manager webhook is the optional hardening path, documented
+in the zen-cleaner repository. If you pass the values with `--set` flags
+instead of the values block above, beware: a `--set` index beyond the
+current list length creates a null entry — set every index explicitly.
 
 The policies must live in the same namespace as the records — the chart
 runs zen-meerkat (and its CRD store) in the release namespace
