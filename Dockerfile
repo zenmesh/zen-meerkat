@@ -33,8 +33,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
 # install never runs it (zero behavior change); the chart's correlate
 # workload mounts the digest-pinned adapter library and runs this binary.
 FROM ${BUILDER_IMAGE} AS correlate-builder
-RUN apk add --no-cache git gcc musl-dev
-    && adduser -D -s /bin/sh zenuser
+RUN apk add --no-cache git gcc musl-dev     && adduser -D -s /bin/sh zenuser
 WORKDIR /build
 COPY go.mod go.sum ./
 RUN go mod download
