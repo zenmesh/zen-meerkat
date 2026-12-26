@@ -27,7 +27,7 @@ fields if your grafana lives elsewhere):
   namespaces, the meerkat Service discovery, the CR-store fallback);
 - the exporter Deployment: one pod, two containers — the exporter loop
   (`zen-meerkat kev list -o json` × 3 variants + a `generated_at.txt`
-  timestamp, hourly by default; `KEV_EXPORT_INTERVAL_SECONDS` tunes it) and
+  timestamp, hourly by default; `KEV_EXPORT_INTERVAL_SECONDS` (retired-token-exempt: defined in kev-exporter.yaml, not the chart values) tunes it) and
   an nginx serving `/exports` read-only on port 8080;
 - the `kev-exports` Service (port 80).
 
