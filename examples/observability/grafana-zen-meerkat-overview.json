@@ -67,10 +67,10 @@
       "id": 201,
       "type": "stat",
       "title": "Queues generated at",
-      "description": "The export trust stamp (the exporter writes it after each kev list cycle). The queues are only as fresh as this timestamp — if it is stale, trust the Health row's collector freshness instead. Install: examples/observability/kev-exports/.",
+      "description": "The last queue recompute time — from the correlate module's bounded metric. Stale beyond the collector cadence means the queues are aging; trust the Health row then.",
       "datasource": {
-        "type": "yesoreyeram-infinity-datasource",
-        "uid": "kev-exports"
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
       "gridPos": {
         "x": 0,
@@ -81,15 +81,12 @@
       "targets": [
         {
           "datasource": {
-            "type": "yesoreyeram-infinity-datasource",
-            "uid": "kev-exports"
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "type": "text",
-          "format": "text",
-          "url": "http://kev-exports.observability.svc.cluster.local/generated_at.txt",
-          "urlOptions": {
-            "method": "GET"
-          }
+          "expr": "max(zen_meerkat_correlate_last_recompute_timestamp_seconds)",
+          "instant": true,
+          "refId": "A"
         }
       ],
       "options": {
@@ -102,10 +99,208 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "fixed",
-            "fixedColor": "green"
+            "mode": "thresholds"
           },
-          "unit": "dateTimeAsIso"
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 93600
+              },
+              {
+                "color": "red",
+                "value": 100800
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 205,
+      "type": "stat",
+      "title": "KEV queue size",
+      "description": "The actively-exploited queue: the rows the correlate module joined (CVE × image × workload). The row-level table below reads the module API through the Infinity datasource.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(zen_meerkat_correlate_queue_size{variant=\"kev\"})",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 206,
+      "type": "stat",
+      "title": "Workaround queue size (--no-fix)",
+      "description": "The KEV findings with NO fixed version reported by the scanner — the vendor-workaround job. Zero = the module ran and found none, never a clean cluster.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(zen_meerkat_correlate_queue_size{variant=\"no-fix\"})",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 207,
+      "type": "stat",
+      "title": "Upgrade queue size (--fixable)",
+      "description": "The KEV findings WITH a fix reported — the upgrade/eCAB queue. Zero = the module ran and found none, never a clean cluster.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 3
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(zen_meerkat_correlate_queue_size{variant=\"fixable\"})",
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          }
         },
         "overrides": []
       }
@@ -133,11 +328,11 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://kev-exports.observability.svc.cluster.local/kev-ranked.json",
+          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=kev",
           "urlOptions": {
             "method": "GET"
           },
-          "root_selector": "cves",
+          "root_selector": "rows",
           "columns": [
             {
               "selector": "cve",
@@ -160,12 +355,12 @@
               "text": "Fixed in"
             },
             {
-              "selector": "workloads",
-              "text": "Workloads"
+              "selector": "workload",
+              "text": "Workload"
             },
             {
-              "selector": "namespaces",
-              "text": "Namespaces"
+              "selector": "namespace",
+              "text": "Namespace"
             }
           ]
         }
@@ -205,11 +400,11 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://kev-exports.observability.svc.cluster.local/kev-nofix.json",
+          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=no-fix",
           "urlOptions": {
             "method": "GET"
           },
-          "root_selector": "cves",
+          "root_selector": "rows",
           "columns": [
             {
               "selector": "cve",
@@ -232,12 +427,12 @@
               "text": "Fixed in"
             },
             {
-              "selector": "workloads",
-              "text": "Workloads"
+              "selector": "workload",
+              "text": "Workload"
             },
             {
-              "selector": "namespaces",
-              "text": "Namespaces"
+              "selector": "namespace",
+              "text": "Namespace"
             }
           ]
         }
@@ -277,11 +472,11 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://kev-exports.observability.svc.cluster.local/kev-fixable.json",
+          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=fixable",
           "urlOptions": {
             "method": "GET"
           },
-          "root_selector": "cves",
+          "root_selector": "rows",
           "columns": [
             {
               "selector": "cve",
@@ -304,12 +499,12 @@
               "text": "Fixed in"
             },
             {
-              "selector": "workloads",
-              "text": "Workloads"
+              "selector": "workload",
+              "text": "Workload"
             },
             {
-              "selector": "namespaces",
-              "text": "Namespaces"
+              "selector": "namespace",
+              "text": "Namespace"
             }
           ]
         }
