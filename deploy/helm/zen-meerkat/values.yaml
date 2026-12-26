@@ -101,3 +101,31 @@ readinessProbe:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# The OPTIONAL correlation module: watches scanner report CRDs, joins them
+# against the threat store, serves the action queues for the dashboard's
+# table panels. OFF by default — enabling adds the correlate Deployment,
+# a least-privilege read Role for the scanner's report CRDs, and a Service.
+# Without it the dashboard's Action-queues panels are honestly empty and
+# the Health row works standalone (examples/observability/kev-exports is
+# the zero-module fallback).
+correlate:
+  enabled: false
+  # the adapter library digest pin: the loader REFUSES to load an adapter
+  # whose SHA-256 does not match (unpinned = refused). The digest comes
+  # from the release job (cosign-signed, SBOM attached).
+  adapter:
+    path: /home/zenuser/adapters/trivy-adapter.so
+    digest: ""
+  # the meerkat API the module enriches from (the in-cluster Service)
+  apiServer: "http://{{ .Release.Name }}-zen-meerkat.{{ .Release.Namespace }}.svc.cluster.local:8080"
+  # the recompute staleness bound (the visible stale state)
+  staleness: 26h
+  service:
+    port: 8090
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

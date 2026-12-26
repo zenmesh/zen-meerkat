@@ -136,6 +136,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      id-token: write # keyless Sigstore signing (cosign sign-blob --yes) for the adapter library
     env:
       VERSION: ${{ needs.image.outputs.version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -194,6 +195,39 @@ jobs:
             dist/zen-meerkat_darwin_arm64.tar.gz \
             dist/checksums.txt
           echo "Plugin archives + checksums attached" >> "$GITHUB_STEP_SUMMARY"
+      # THE CORRELATE ADAPTER RELEASE LAW: the scanner adapter library ships
+      # with its SHA-256 digest pinned, a cosign signature over the file,
+      # and an SPDX SBOM — the correlate module's loader refuses to load
+      # anything whose digest does not match the pinned record, and the
+      # signature/SBOM close the provenance chain end to end (the Go plugin
+      # requirement: same toolchain family as the correlate binary, CGO on).
+      - name: Build the correlate adapter library (linux/amd64, CGO)
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=1 go build -tags correlateplugin -buildmode=plugin -trimpath \
+            -o dist/trivy-adapter.so ./plugin/trivy
+      - name: Pin the adapter digest and sign it
+        run: |
+          set -euo pipefail
+          DIGEST=$(sha256sum dist/trivy-adapter.so | awk '{print $1}')
+          printf '%s  trivy-adapter.so\n' "$DIGEST" > dist/trivy-adapter.so.sha256
+          printf '%s' "$DIGEST" > dist/trivy-adapter.digest
+          cosign sign-blob --yes --output-signature dist/trivy-adapter.so.sig dist/trivy-adapter.so
+          echo "adapter digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: SBOM the adapter library
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          format: spdx-json
+          artifact: dist/trivy-adapter.so
+          output-file: dist/trivy-adapter.so.spdx.json
+      - name: Attach the adapter artifacts to the release
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" \
+            dist/trivy-adapter.so dist/trivy-adapter.so.sha256 \
+            dist/trivy-adapter.digest dist/trivy-adapter.so.sig \
+            dist/trivy-adapter.so.spdx.json
+          echo "Correlate adapter library (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
 
   chart:
     name: Chart — bind, sign-verify chain, publish, Artifact Hub, release
