@@ -53,13 +53,10 @@ func TestLoaderFailClosed(t *testing.T) {
 			t.Errorf("%s: the loader accepted an adapter it must refuse", tc.name)
 			continue
 		}
-		var le *LoadError
 		if !strings.Contains(err.Error(), tc.wantRef) {
 			t.Errorf("%s: refusal %q does not carry %q", tc.name, err.Error(), tc.wantRef)
 		}
-		var ok bool
-		le, ok = err.(*LoadError)
-		if !ok {
+		if _, ok := err.(*LoadError); !ok {
 			t.Errorf("%s: the refusal is not a typed LoadError", tc.name)
 		}
 	}
