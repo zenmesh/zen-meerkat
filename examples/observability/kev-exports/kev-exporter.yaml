@@ -1,0 +1,223 @@
+# zen-meerkat — the scheduled KEV action-queue exporter for the Grafana
+# dashboard's Action-queues row.
+#
+# WHAT THIS IS: one Deployment, two containers sharing an emptyDir:
+#   - the exporter: runs `/home/zenuser/zen-meerkat kev list -o json` (the three queue
+#     variants — the risk-ranked default, --no-fix, --fixable) on a schedule
+#     and writes the reports + a generated_at timestamp to /exports.
+#   - nginx: serves /exports read-only so the Grafana Infinity datasource
+#     can fetch the JSON files by URL.
+# The CVE × image × fixed-in join is done HERE — by the tool that owns it
+# (the CLI walk) — and Grafana only displays it. No per-CVE metrics are
+# emitted anywhere (label cardinality; fix-state is scanner-sourced).
+#
+# RBAC: the CLI walk reads Trivy Operator's VulnerabilityReports and lists
+# namespaces; the in-cluster meerkat Service discovery needs services get,
+# and the CR-store fallback needs the meerkat threatevents read. Least
+# privilege: read-only everywhere.
+#
+# The emptyDir choice keeps the example installable on any cluster (no
+# storage class dependency). For production, swap the emptyDir for a small
+# PVC (RWO is enough if you keep both containers in this one pod).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kev-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kev-exporter-read
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+rules:
+  # Trivy Operator's scan reports — the fix-state source (scanner-sourced).
+  - apiGroups: ["aquasecurity.github.io"]
+    resources: ["vulnerabilityreports"]
+    verbs: ["get", "list"]
+  # the CLI walks namespaces; unlistable namespaces are honest skips
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+  # the in-cluster meerkat Service discovery (source=meerkat-api)
+  - apiGroups: [""]
+    resources: ["services", "endpoints"]
+    verbs: ["get", "list"]
+  # the CR-store fallback (only used when the API discovery fails)
+  - apiGroups: ["meerkat.zen-mesh.io"]
+    resources: ["threatevents", "collectorruns"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kev-exporter-read
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kev-exporter-read
+subjects:
+  - kind: ServiceAccount
+    name: kev-exporter
+    namespace: observability
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kev-exporter
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kev-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kev-exporter
+        app.kubernetes.io/part-of: zen-meerkat
+    spec:
+      serviceAccountName: kev-exporter
+      containers:
+        - name: exporter
+          image: ghcr.io/zenmesh/zen-meerkat:0.2.10
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              INTERVAL="${KEV_EXPORT_INTERVAL_SECONDS:-3600}"
+              MEERKAT_URL="${KEV_EXPORT_MEERKAT_URL:-}"
+              cd /exports
+              while true; do
+                echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) exporting the action queues"
+                # tmp+rename so nginx never serves a half-written file
+                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} > kev-ranked.json.tmp && mv kev-ranked.json.tmp kev-ranked.json
+                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --no-fix > kev-nofix.json.tmp && mv kev-nofix.json.tmp kev-nofix.json
+                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --fixable > kev-fixable.json.tmp && mv kev-fixable.json.tmp kev-fixable.json
+                date -u +%Y-%m-%dT%H:%M:%SZ > generated_at.txt.tmp && mv generated_at.txt.tmp generated_at.txt
+                sleep "$INTERVAL"
+              done
+          env:
+            - name: KEV_EXPORT_INTERVAL_SECONDS
+              value: "3600"
+            # the exporter pod lives outside the meerkat namespace, so the
+            # CLI's in-cluster service discovery cannot find the API on its
+            # own - point it explicitly (the CR fallback is the degraded
+            # path: enrichment still works, source=threatevent-crs)
+            - name: KEV_EXPORT_MEERKAT_URL
+              value: "http://meerkat-zen-meerkat.meerkat.svc.cluster.local:8080"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: exports
+              mountPath: /exports
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+        - name: serve
+          image: nginx:alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          args: ["nginx", "-c", "/etc/nginx/kev-serve.conf"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: exports
+              mountPath: /srv/exports
+              readOnly: true
+            - name: nginx-conf
+              mountPath: /etc/nginx/kev-serve.conf
+              subPath: kev-serve.conf
+              readOnly: true
+            - name: nginx-tmp
+              mountPath: /tmp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: exports
+          emptyDir: {}
+        - name: nginx-conf
+          configMap:
+            name: kev-exporter-nginx
+        - name: nginx-tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kev-exporter-nginx
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+data:
+  kev-serve.conf: |
+    # the export JSON server: the dashboard's Infinity datasource fetches
+    # these files by URL (see the README). JSON MIME, no listing, no cache.
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr notice;
+    events {}
+    http {
+      access_log /dev/stdout;
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      server {
+        listen 8080;
+        root /srv/exports;
+        default_type application/json;
+        location / {
+          autoindex off;
+          add_header Cache-Control "no-store" always;
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kev-exports
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: kev-exporter
+    app.kubernetes.io/part-of: zen-meerkat
+spec:
+  selector:
+    app.kubernetes.io/name: kev-exporter
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
