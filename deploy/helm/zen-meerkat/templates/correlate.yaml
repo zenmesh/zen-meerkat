@@ -89,6 +89,7 @@ spec:
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/home/zenuser/zen-meerkat-correlate"]
           args:
             - "--adapter=/home/zenuser/adapters/trivy-adapter.so"
             - "--adapter-digest={{ .Values.correlate.adapter.digest }}"
