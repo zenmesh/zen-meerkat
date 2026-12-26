@@ -40,7 +40,12 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY plugin/ ./plugin/
-RUN CGO_ENABLED=1 go build -trimpath -o /out/zen-meerkat-correlate ./cmd/zen-meerkat-correlate \
+# THE PLUGIN UNIFICATION LAW: the host binary and the plugin must compile
+# the shared packages with IDENTICAL fingerprints - the -tags flag is part
+# of every package's build context in an invocation, so BOTH builds pass
+# the same tag (an unused tag still changes the fingerprint and breaks the
+# type unification across dlopen).
+RUN CGO_ENABLED=1 go build -tags correlateplugin -trimpath -o /out/zen-meerkat-correlate ./cmd/zen-meerkat-correlate \
     && CGO_ENABLED=1 go build -tags correlateplugin -buildmode=plugin -trimpath -o /out/trivy-adapter.so ./plugin/trivy
 
 FROM alpine:${ALPINE_VERSION}
