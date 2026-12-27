@@ -650,6 +650,10 @@ jobs:
             # a re-tagged re-run re-pins the notes (the digest of THIS run)
             gh release edit "$RELEASE_TAG" --notes-file /tmp/notes.md
           fi
+          # deleting the git tag (the re-tag flow) turns an existing
+          # release into a DRAFT — the re-run re-publishes it with this
+          # run's assets; a fresh create is already published (a no-op)
+          gh release edit "$RELEASE_TAG" --draft=false
           gh release upload --clobber "$RELEASE_TAG" "/tmp/chart-out/zen-meerkat-$VERSION.tgz" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.sha256" /tmp/chart-out/index.yaml /tmp/chart-out/artifacthub-repo.yml /tmp/sbom.spdx.json
           echo "Public Helm repository: https://github.com/$GITHUB_REPOSITORY/releases/latest/download" >> "$GITHUB_STEP_SUMMARY"
           echo "Chart: oci://ghcr.io/zenmesh/charts/zen-meerkat version $VERSION" >> "$GITHUB_STEP_SUMMARY"
