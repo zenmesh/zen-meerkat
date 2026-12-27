@@ -90,3 +90,24 @@ summary, the honest-scope notes, and the CVE rows with `cve`, `cvss`,
 `generated_at.txt` panel is the trust stamp: the queues are only as fresh
 as the export — if it is stale, trust the Health row's freshness verdict
 instead.
+
+## The Infinity datasource's known limitation (2026-12-26)
+
+The row-level tables in the dashboard read the correlate module's API
+through the **grafana proxy path** (`/api/datasources/proxy/uid/kev-exports/...`)
+— same-origin, auth'd, no CORS. Two Infinity-plugin realities to know:
+
+- the 4.1.9 **backend** JSON parser is not implemented ("This feature is
+  not available for this type of query yet" — the plugin's roadmap item);
+  the queries run in the FRONTEND (the browser fetches the grafana proxy
+  path — the same-origin relative URL works on the standard grafana
+  distributions);
+- the VM-stack's **distroless** grafana image strips the libraries the
+  frontend fetch machinery needs — on such images the tables show their
+  honest no-data state while the size stats (the metrics path) render
+  everywhere. The standard `grafana/grafana` image (non-distroless)
+  serves the tables.
+
+The alternative backend-first datasource (marcusolsson-json-datasource)
+is the noted option if the Infinity's frontend handling still blocks a
+deployment.
