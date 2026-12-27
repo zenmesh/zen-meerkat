@@ -108,6 +108,24 @@ var (
 		},
 	)
 
+	// THE AGGREGATE DISTRIBUTIONS (the design conversation's ask: improve
+	// the aggregate metrics — EPSS and score buckets over the KEV events;
+	// NO per-CVE labels — the cardinality boundary holds)
+	KEVEventsEPSS = prometheus.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "meerkat_kev_events_epss",
+			Help:    "The EPSS distribution over the KEV-listed advisories collected this cycle (the aggregate buckets; no per-CVE labels)",
+			Buckets: []float64{0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0},
+		},
+	)
+	KEVEventsRiskScore = prometheus.NewHistogram(
+		prometheus.HistogramOpts{
+			Name:    "meerkat_kev_events_risk_score",
+			Help:    "The composite risk-score distribution over the KEV-listed advisories collected this cycle (the aggregate buckets; no per-CVE labels)",
+			Buckets: []float64{10, 25, 50, 75, 90, 99, 100},
+		},
+	)
+
 	// EPSS metrics
 	EPSSEnrichedTotal = promauto.NewCounter(
 		prometheus.CounterOpts{

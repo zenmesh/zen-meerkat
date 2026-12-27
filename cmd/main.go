@@ -481,6 +481,22 @@ func runCollection(ctx context.Context, logger *logging.Logger,
 		observability.ThreatEventsBySeverity.WithLabelValues(sev).Set(float64(count))
 	}
 
+	// THE EPSS/SCORE DISTRIBUTIONS: the aggregate buckets over the cycle's
+	// KEV-listed advisories (the design conversation's metrics improvement;
+	// no per-CVE labels — the cardinality boundary). The event model's EPSS
+	// is a value (0 = no observation — the absence law: unobserved events
+	// do not enter the EPSS histogram).
+	for _, event := range normalized {
+		if event.IsKEV {
+			if event.EPSS > 0 {
+				observability.KEVEventsEPSS.Observe(event.EPSS)
+			}
+			if event.RiskScore > 0 {
+				observability.KEVEventsRiskScore.Observe(event.RiskScore)
+			}
+		}
+	}
+
 	// Trigger cache invalidations
 	cacheErrors := 0
 	for _, event := range normalized {

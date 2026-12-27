@@ -89,6 +89,7 @@ spec:
           image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
           {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/home/zenuser/zen-meerkat-correlate"]
           args:
             - "--adapter=/home/zenuser/adapters/trivy-adapter.so"
             - "--adapter-digest={{ .Values.correlate.adapter.digest }}"
@@ -122,6 +123,9 @@ metadata:
     app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/component: correlate
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8090"
 spec:
   selector:
     app.kubernetes.io/name: {{ include "zen-meerkat.name" . }}
@@ -131,4 +135,7 @@ spec:
     - name: api
       port: {{ .Values.correlate.service.port }}
       targetPort: api
+    - name: metrics
+      port: 9090
+      targetPort: 8090
 {{- end }}

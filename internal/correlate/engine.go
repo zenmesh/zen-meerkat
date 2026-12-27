@@ -138,7 +138,7 @@ func NewEngine(dyn dynamic.Interface, adapter ScannerAdapter, enrich Enricher, s
 	e.reports = reports
 	// the new collector data also triggers a recompute (fresh enrichment
 	// changes the scores and the KEV set)
-	runs, err := dynamicinformer.NewWatcher(dyn, dynamicinformer.GVR{Group: "meerkat.zen-mesh.io", Version: "v1", Resource: "collectorruns"}, "", 10*time.Minute, dynamicinformer.Handlers{
+	runs, err := dynamicinformer.NewWatcher(dyn, dynamicinformer.GVR{Group: "meerkat.zen-mesh.io", Version: "v1alpha1", Resource: "collectorruns"}, "", 10*time.Minute, dynamicinformer.Handlers{
 		OnAdd:    func(dynamicinformer.Object) { e.trigger() },
 		OnUpdate: func(dynamicinformer.Object) { e.trigger() },
 	})
@@ -258,6 +258,14 @@ func (e *Engine) setState(st State, detail string) {
 	e.detail = detail
 	e.mu.Unlock()
 	recorder.recordState(string(st))
+}
+
+// SetDetail records the adapter-mode note on the engine's visible detail
+// (the builtin fallback's refusal stays surfaced, never swallowed).
+func (e *Engine) SetDetail(detail string) {
+	e.mu.Lock()
+	e.detail = detail
+	e.mu.Unlock()
 }
 
 // Snapshot is the engine's current view (the API reads this).
