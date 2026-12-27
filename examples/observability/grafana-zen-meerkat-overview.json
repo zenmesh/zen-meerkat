@@ -479,7 +479,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**This dashboard shows what Trivy Operator reported and what meerkat collected.** A CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), **never that none exist**. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data. Collector freshness is the trust gate: do not trust the KEV/EPSS panels while a collector is stale or failed.\n\n**The Action queues row** reads scheduled `kev list` JSON exports (the CVE \u00d7 image \u00d7 fixed-in join is done by the CLI that owns it \u2014 meerkat knows threats, Trivy knows your images, the CLI joins them, Grafana displays). Check \"Queues generated at\" before trusting a queue; without the exporter installed (examples/observability/kev-exports/) those panels are honestly empty. No per-CVE metrics exist anywhere in this dashboard \u2014 label cardinality, and fix-state is scanner-sourced.\n\nThe row-level queue tables read the correlate module through the **Infinity datasource** \u2014 select it in the variable above (provision uid `kev-exports` per examples/observability/kev-exports/). A misconfigured datasource errors VISIBLY on the tables (never silently empty): the size stats come from metrics and always work, so the counts and the tables disagreeing is itself a finding."
+        "content": "**This dashboard shows what Trivy Operator reported and what meerkat collected.** A CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), **never that none exist**. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data. Collector freshness is the trust gate: do not trust the KEV/EPSS panels while a collector is stale or failed.\n\n**The Action queues row** reads the correlation module's canonical queue API through the **Zen Meerkat datasource plugin** \u2014 the event-driven join (scanner reports \u00d7 the threat store) happens in the module; Grafana displays. The tables are honest about their state: an empty queue renders empty, an unreachable module errors, a not-ready module names its state, and the size counts disagreeing with the table rows is itself a finding. No per-CVE metrics exist anywhere in this dashboard \u2014 label cardinality, and fix-state is scanner-sourced (an empty FIXED IN cell means no fix listed for the scanned artifacts, never that no fix exists).\n\nThe legacy path (the **Infinity datasource** + the scheduled `kev list` JSON exports, examples/observability/kev-exports/) stays for environments where the plugin cannot be installed \u2014 its tables render no data on Grafana 13+ (the backend JSON parser is a stub), which is the honest rendering of a dead path, not a data failure. counts and the tables disagreeing is itself a finding."
       }
     },
     {
@@ -686,7 +686,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "noValue": "0 (nothing collected yet)"
         }
       }
     },
@@ -749,7 +750,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "noValue": "0 (nothing collected yet)"
         }
       }
     },
