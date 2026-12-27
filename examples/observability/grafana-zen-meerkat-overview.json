@@ -343,8 +343,8 @@
       "title": "KEV ranked \u2014 the risk-ranked queue",
       "description": "Actively-exploited CVEs found in your scanned artifacts, ranked by composite risk score. Served by the correlation module's canonical queue API through the Zen Meerkat datasource \u2014 the module joins the scanner reports against the threat store; Grafana displays. (The legacy Infinity fallback for these tables \u2014 the 'Grafana origin' variable and the Infinity datasource \u2014 exists for environments where this plugin cannot be installed.)\n\nFix-state boundary: FIXED IN is scanner-sourced \u2014 an empty cell means no fix listed for the scanned artifacts, not \"no fix exists\". Scope: a CVE missing from a queue can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) \u2014 never that none exist. Honest states: an empty queue renders empty (no error); the module being unreachable renders an error; a stale or not-ready module renders empty with its state named in the frame. A table whose rows disagree with the recompute counts names it in the frame \u2014 investigate before trusting either.",
       "datasource": {
-        "type": "yesoreyeram-infinity-datasource",
-        "uid": "${infinity}"
+        "type": "zenmesh-zenmeerkat-datasource",
+        "uid": "${meerkat_ds}"
       },
       "gridPos": {
         "x": 6,
@@ -382,8 +382,8 @@
       "title": "Workaround queue \u2014 KEV with no fix (--no-fix)",
       "description": "Findings with NO fixed version reported for the scanned artifacts: a different operational job (vendor workaround + a revisit date), not an upgrade ticket. Served by the correlation module's canonical queue API through the Zen Meerkat datasource. (The legacy Infinity fallback for these tables \u2014 the 'Grafana origin' variable and the Infinity datasource \u2014 exists for environments where this plugin cannot be installed.)\n\nFix-state boundary: FIXED IN is scanner-sourced \u2014 an empty cell means no fix listed for the scanned artifacts, not \"no fix exists\". Scope: a CVE missing from a queue can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) \u2014 never that none exist. Honest states: an empty queue renders empty (no error); the module being unreachable renders an error; a stale or not-ready module renders empty with its state named in the frame. A table whose rows disagree with the recompute counts names it in the frame \u2014 investigate before trusting either.",
       "datasource": {
-        "type": "yesoreyeram-infinity-datasource",
-        "uid": "${infinity}"
+        "type": "zenmesh-zenmeerkat-datasource",
+        "uid": "${meerkat_ds}"
       },
       "gridPos": {
         "x": 0,
@@ -421,8 +421,8 @@
       "title": "Upgrade queue \u2014 KEV with a fix (--fixable)",
       "description": "Findings WITH a fixed version reported: the actionable urgent set (composable with the CLI's --fail-on-kev gate for CI). Served by the correlation module's canonical queue API through the Zen Meerkat datasource. (The legacy Infinity fallback for these tables \u2014 the 'Grafana origin' variable and the Infinity datasource \u2014 exists for environments where this plugin cannot be installed.)\n\nFix-state boundary: FIXED IN is scanner-sourced \u2014 an empty cell means no fix listed for the scanned artifacts, not \"no fix exists\". Scope: a CVE missing from a queue can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) \u2014 never that none exist. Honest states: an empty queue renders empty (no error); the module being unreachable renders an error; a stale or not-ready module renders empty with its state named in the frame. A table whose rows disagree with the recompute counts names it in the frame \u2014 investigate before trusting either.",
       "datasource": {
-        "type": "yesoreyeram-infinity-datasource",
-        "uid": "${infinity}"
+        "type": "zenmesh-zenmeerkat-datasource",
+        "uid": "${meerkat_ds}"
       },
       "gridPos": {
         "x": 12,
