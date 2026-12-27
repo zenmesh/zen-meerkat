@@ -14,6 +14,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # the Actions-fires-nothing diagnostic: a manual run separates the push path from the account path
 
 jobs:
   lint:
