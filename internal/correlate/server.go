@@ -45,7 +45,26 @@ func NewServer(e *Engine) *Server {
 	return s
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+// corsHeaders adds the read-only CORS policy to every response. Only GET
+// is allowed — the module has no write paths to expose. The dashboard's
+// browser-side table panels fetch the API directly; the read-only data
+// carries no credentials, so an open policy on read-only GETs is the
+// designed surface.
+func corsHeaders(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodOptions {
+		corsHeaders(w)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	corsHeaders(w)
+	s.mux.ServeHTTP(w, r)
+}
 
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 	w.Header().Set("Content-Type", "application/json")

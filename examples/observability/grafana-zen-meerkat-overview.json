@@ -26,6 +26,17 @@
         "label": "Datasource"
       },
       {
+        "name": "grafana_origin",
+        "label": "Grafana origin (for the queue tables)",
+        "type": "textbox",
+        "current": {
+          "value": "http://localhost:3000",
+          "text": "http://localhost:3000"
+        },
+        "hide": 0,
+        "description": "This grafana's externally reachable origin — the queue tables fetch the correlate module THROUGH this grafana (the datasource proxy: same-origin, session-auth). Set it to the origin you view this dashboard from."
+      },
+      {
         "name": "poll_hours",
         "type": "custom",
         "label": "Collector cadence (h)",
@@ -310,7 +321,7 @@
       "id": 202,
       "type": "table",
       "title": "KEV ranked — the risk-ranked queue",
-      "description": "Actively-exploited CVEs found in your scanned artifacts, ranked by composite risk score. Built by the scheduled kev list export — the join is done by the tool that owns it; Grafana displays.",
+      "description": "Actively-exploited CVEs found in your scanned artifacts, ranked by composite risk score. Built by the scheduled kev list export — the join is done by the tool that owns it; Grafana displays. The rows fetch through THIS grafana's datasource proxy — set the \"Grafana origin\" variable to the origin you view from.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
         "uid": "kev-exports"
@@ -329,7 +340,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=kev",
+          "url": "${grafana_origin}/api/datasources/proxy/uid/kev-exports/v1/queues?variant=kev",
           "urlOptions": {
             "method": "GET"
           },
@@ -382,7 +393,7 @@
       "id": 203,
       "type": "table",
       "title": "Workaround queue — KEV with no fix (--no-fix)",
-      "description": "Findings with NO fixed version reported for the scanned artifacts: a different operational job (vendor workaround + a revisit date), not an upgrade ticket.",
+      "description": "Findings with NO fixed version reported for the scanned artifacts: a different operational job (vendor workaround + a revisit date), not an upgrade ticket. The rows fetch through THIS grafana's datasource proxy — set the \"Grafana origin\" variable to the origin you view from.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
         "uid": "kev-exports"
@@ -401,7 +412,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=no-fix",
+          "url": "${grafana_origin}/api/datasources/proxy/uid/kev-exports/v1/queues?variant=no-fix",
           "urlOptions": {
             "method": "GET"
           },
@@ -454,7 +465,7 @@
       "id": 204,
       "type": "table",
       "title": "Upgrade queue — KEV with a fix (--fixable)",
-      "description": "Findings WITH a fixed version reported: the actionable urgent set (composable with --fail-on-kev for a CI gate).",
+      "description": "Findings WITH a fixed version reported: the actionable urgent set (composable with --fail-on-kev for a CI gate). The rows fetch through THIS grafana's datasource proxy — set the \"Grafana origin\" variable to the origin you view from.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
         "uid": "kev-exports"
@@ -473,7 +484,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=fixable",
+          "url": "${grafana_origin}/api/datasources/proxy/uid/kev-exports/v1/queues?variant=fixable",
           "urlOptions": {
             "method": "GET"
           },
