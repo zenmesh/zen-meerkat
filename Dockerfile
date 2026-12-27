@@ -92,17 +92,26 @@ ARG TARGETARCH=amd64
 # Point grafana at this directory with GF_PATHS_PLUGINS (the chart's
 # env); grafana's uid needs write access for GF_INSTALL_PLUGINS.
 ENV GF_PATHS_PLUGINS=/opt/grafana-plugins
-# the official grafana image's final USER is 472 — drop to root for the
-# directory preparation, back to 472 for the runtime
+# the whole prep runs as root (the grafana image's passwd entry breaks
+# USER 472 for RUN in this build); the runtime user is restored after
 USER root
 RUN mkdir -p /opt/grafana-plugins && chown -R 472:472 /opt/grafana-plugins
-USER 472
 COPY --from=grafana-ds-frontend /dist/module.js /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/module.js
 COPY --from=grafana-ds-backend /dist/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH} /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH}
 COPY grafana-plugin/plugin.json /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/plugin.json
 COPY grafana-plugin/img/ /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/img/
 COPY grafana-plugin/README.md /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/README.md
 COPY LICENSE /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/LICENSE
+# THE SEED STEP: chart-managed grafana deployments mount a data volume
+# over /var/lib/grafana (and often run a read-only root filesystem), so
+# the plugin baked at /opt/grafana-plugins is seeded into the runtime
+# plugins dir at every start, then grafana's normal entrypoint runs. The
+# seed is idempotent; GF_INSTALL_PLUGINS keeps installing into the same
+# writable dir.
+RUN printf '#!/bin/sh\nmkdir -p /var/lib/grafana/plugins 2>/dev/null\ncp -r /opt/grafana-plugins/. /var/lib/grafana/plugins/ 2>/dev/null\nexec /run.sh "$@"\n' \
+    > /zenmesh-plugin-seed.sh && chmod +x /zenmesh-plugin-seed.sh && chown 472:472 /zenmesh-plugin-seed.sh
+USER 472
+ENTRYPOINT ["/bin/sh", "/zenmesh-plugin-seed.sh"]
 
 FROM alpine:${ALPINE_VERSION}
 # Upgrade base packages to the latest patched point releases within the

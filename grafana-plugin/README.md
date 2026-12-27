@@ -74,8 +74,7 @@ the plugin pre-installed (multi-arch, keyless-signed). For clusters that
 cannot fetch release assets, point your Grafana deployment at that image.
 
 **Unsigned in dev:** a self-built zip carries no Grafana catalog
-signature; add the plugin id to `GF_PLUGINS_ALLOW_UNSIGNED_PLUGINS`
-<!-- retired-token-exempt: a Grafana platform env var, not a meerkat token -->
+signature; add the plugin id to `GF_PLUGINS_ALLOW_UNSIGNED_PLUGINS` <!-- retired-token-exempt: a Grafana platform env var, not a meerkat token -->
 in your own environment.
 
 ## Configuration
