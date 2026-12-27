@@ -149,6 +149,11 @@ jobs:
       # the code never heard of refuses, no denylist entry required.
       - name: Documented tokens must derive from the source and the chart
         run: python3 scripts/guard_doc_tokens.py
+      # THE RELEASE VERIFIER'S OWN GATE: the provenance checker is
+      # stdlib-only Python with unit tests — its pure decision logic and
+      # its exit-code contract run on every CI pass.
+      - name: Release verifier unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py"
 
   grafana-datasource:
     name: Grafana datasource plugin — build + conformance
