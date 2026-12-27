@@ -25,7 +25,10 @@ jobs:
   image:
     name: Image — build, push, sign (keyless)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # the multi-arch build now carries the grafana datasource stages (the
+    # SDK's module graph + the frontend toolchain per arch): 45 min died
+    # live on the v0.2.11 image job
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
