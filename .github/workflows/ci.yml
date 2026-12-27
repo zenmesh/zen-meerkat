@@ -149,6 +149,16 @@ jobs:
       # the code never heard of refuses, no denylist entry required.
       - name: Documented tokens must derive from the source and the chart
         run: python3 scripts/guard_doc_tokens.py
+      # THE NO-SHELL LAW: this repository scripts in Python only — a .sh
+      # file anywhere in the tree refuses the build (the release verifier,
+      # the doc guards, and every helper are Python).
+      - name: No shell scripts anywhere in the tree
+        run: python3 scripts/guard_no_shell.py
+      # THE RELEASE VERIFIER'S OWN GATE: the provenance checker is
+      # stdlib-only Python with unit tests — its pure decision logic and
+      # its exit-code contract run on every CI pass.
+      - name: Release verifier unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py"
 
   grafana-datasource:
     name: Grafana datasource plugin — build + conformance

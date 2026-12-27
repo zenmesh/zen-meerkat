@@ -1,6 +1,6 @@
 # The acceptance fixture
 
-`run-fixture.sh` walks the whole acceptance matrix on a disposable kind
+`run_fixture.py` walks the whole acceptance matrix on a disposable kind
 cluster running **Kyverno 1.20** (the script pins the chart whose
 appVersion is 1.20.*). zen-meerkat runs with **live collectors** — this
 fixture makes real outbound feed calls (NVD, CISA KEV, GitHub) and is
@@ -9,12 +9,12 @@ labeled as the live-feed fixture. Everything else is disposable.
 Stages (each a separate visible run):
 
 ```bash
-fixture/run-fixture.sh setup     # kind + Kyverno 1.20 + zen-meerkat + policies(audit) + pick & verify seed CVEs
-fixture/run-fixture.sh audit     # seed VulnerabilityReports; both pods admit in Audit mode
-fixture/run-fixture.sh enforce   # Enforce: KEV-critical pod DENIED (the reason in the message), non-KEV ADMITTED
-fixture/run-fixture.sh stale     # SOFT path: fresh-window=0s, meerkat UP -> closed DENIES / open ADMITS
-fixture/run-fixture.sh posture   # HARD path: meerkat down -> observed CEL error semantics, both postures + failurePolicy
-fixture/run-fixture.sh cleanup   # delete the cluster
+python3 fixture/run_fixture.py setup     # kind + Kyverno 1.20 + zen-meerkat + policies(audit) + pick & verify seed CVEs
+python3 fixture/run_fixture.py audit     # seed VulnerabilityReports; both pods admit in Audit mode
+python3 fixture/run_fixture.py enforce   # Enforce: KEV-critical pod DENIED (the reason in the message), non-KEV ADMITTED
+fixture/run_fixture.py stale     # SOFT path: fresh-window=0s, meerkat UP -> closed DENIES / open ADMITS
+fixture/run_fixture.py posture   # HARD path: meerkat down -> observed CEL error semantics, both postures + failurePolicy
+fixture/run_fixture.py cleanup   # delete the cluster
 ```
 
 Evidence lands in `/tmp/kyverno-fixture-evidence.md`.
