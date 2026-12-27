@@ -303,8 +303,8 @@ catalog loaded before trusting `is_kev` verdicts.
 One command, anonymously — no account, no clone:
 
 ```bash
-scripts/verify-release.sh 0.2.11           # human-readable summary
-scripts/verify-release.sh 0.2.11 --json    # machine-readable (per-check pass/fail)
+python3 scripts/verify_release.py 0.2.11           # human-readable summary
+python3 scripts/verify_release.py 0.2.11 --json    # machine-readable (per-check pass/fail)
 ```
 
 The released artifacts prove themselves: archive hashes against

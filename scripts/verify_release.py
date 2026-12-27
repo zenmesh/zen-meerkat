@@ -95,26 +95,37 @@ class FetchError(Exception):
     """A fetch exhausted its retries."""
 
 
+class HTTPNotFound(FetchError):
+    """A deterministic 404 — retrying cannot change the answer, so the
+    fetcher raises it immediately (the absent-asset checks stay fast
+    instead of burning their retry budget on an answer that is final)."""
+
+
 class Fetcher:
     """HTTP fetch with the same retry discipline the bash had: three
     tries, a pause between — a verification tool must not report a
-    failure that was only a network flake. Injectable so tests run
-    without network."""
+    failure that was only a network flake. A deterministic 404 is not a
+    flake and does not retry. Injectable so tests run without network."""
 
     def __init__(self, urlopen=urllib.request.urlopen):
         self._urlopen = urlopen
 
     def fetch(self, url: str, tries: int = 3) -> bytes:
         last: Exception | None = None
-        for _ in range(tries):
+        for attempt in range(tries):
             try:
                 req = urllib.request.Request(
                     url, headers={"Accept": "application/vnd.github+json"}
                 )
                 with self._urlopen(req, timeout=90) as resp:
                     return resp.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code in (404, 410):
+                    raise HTTPNotFound(url) from exc
+                last = exc
             except Exception as exc:  # noqa: BLE001 — the retry is the point
                 last = exc
+            if attempt < tries - 1:
                 time.sleep(2)
         raise FetchError(f"{url}: {last}")
 
@@ -232,19 +243,33 @@ class Verifier:
                 "FAIL", "artifact-hashes", "checksums.txt could not be downloaded"
             )
             return
-        # download every listed archive before verifying (a tolerated
-        # failure is printed, never swallowed — the check below names it)
-        for line in (assets / "checksums.txt").read_text().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            archive = line.split()[1] if len(line.split()) > 1 else line.split()[0]
+        # download every listed archive before verifying — IN PARALLEL
+        # (the archives dominate the runtime; the verdicts still record in
+        # the checksums order, so the output is byte-identical to the
+        # serial form). A tolerated failure is printed, never swallowed —
+        # the check below names it.
+        listed = [
+            line.split()[1] if len(line.split()) > 1 else line.split()[0]
+            for line in (assets / "checksums.txt").read_text().splitlines()
+            if line.strip()
+        ]
+
+        def pull(archive: str) -> tuple[str, bytes | None]:
             try:
-                (assets / archive).write_bytes(
-                    self.fetch.fetch(self.release_url(version, archive))
-                )
+                return archive, self.fetch.fetch(self.release_url(version, archive))
             except FetchError:
+                return archive, None
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(8, len(listed) or 1)) as pool:
+            fetched = dict(pool.map(pull, listed))
+        for archive in listed:
+            blob = fetched[archive]
+            if blob is None:
                 print(f"download failed: {archive}")
+            else:
+                (assets / archive).write_bytes(blob)
         # the checksums verdicts record first (the listed-archive FAILs),
         # then the chart-hash, then the artifact-hashes PASS — the same
         # order the original printed

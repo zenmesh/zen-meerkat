@@ -65,7 +65,7 @@ unzip zenmesh-zenmeerkat-datasource-<version>.zip -d /var/lib/grafana/plugins/ze
 Verify the zip first (anonymous, no clone):
 
 ```bash
-scripts/verify-release.sh <version>   # includes the plugin checks
+python3 scripts/verify_release.py <version>   # includes the plugin checks
 ```
 
 **Grafana image variant (private registries):** the release also
