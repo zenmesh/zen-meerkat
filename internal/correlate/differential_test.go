@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/zenmesh/zen-meerkat/internal/cli"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // THE DIFFERENTIAL LAW (the design acceptance): with the same inputs, the
@@ -35,35 +34,7 @@ func TestQueuesMatchCLIPartition(t *testing.T) {
 	half := 0.5
 	// the shared fixture: three findings, one not-KEV, one KEV-with-fix,
 	// one KEV-without-fix — the three-way partition the CLI draws
-	fixtures := []unstructured.Unstructured{
-		{Object: map[string]interface{}{
-			"metadata": map[string]interface{}{"name": "rep-nginx", "namespace": "web"},
-			"report": map[string]interface{}{
-				"artifact": map[string]interface{}{"repository": "nginx", "tag": "1.25"},
-				"vulnerabilities": []interface{}{
-					map[string]interface{}{"vulnerabilityID": "CVE-2026-0001", "fixedVersion": "1.25.4", "severity": "HIGH", "cvss": map[string]interface{}{"nvd": map[string]interface{}{"v3Score": 7.2}}},
-				},
-			},
-		}},
-		{Object: map[string]interface{}{
-			"metadata": map[string]interface{}{"name": "rep-apache", "namespace": "web"},
-			"report": map[string]interface{}{
-				"artifact": map[string]interface{}{"repository": "apache", "tag": "2.4"},
-				"vulnerabilities": []interface{}{
-					map[string]interface{}{"vulnerabilityID": "CVE-2026-0002", "severity": "CRITICAL"},
-				},
-			},
-		}},
-		{Object: map[string]interface{}{
-			"metadata": map[string]interface{}{"name": "rep-busybox", "namespace": "tools"},
-			"report": map[string]interface{}{
-				"artifact": map[string]interface{}{"repository": "busybox", "tag": "1.36"},
-				"vulnerabilities": []interface{}{
-					map[string]interface{}{"vulnerabilityID": "CVE-2026-0003", "fixedVersion": "1.37", "severity": "LOW"},
-				},
-			},
-		}},
-	}
+	fixtures := differentialFixtures()
 
 	// the CLI path: ExtractObservations (the walk output) → the enrichment →
 	// MergeObservations (the variant filters)
@@ -103,6 +74,10 @@ func TestQueuesMatchCLIPartition(t *testing.T) {
 		t.Fatalf("the fixture stopped exercising all three variants: kev=%d nofix=%d fixable=%d", len(cliKev), len(cliNoFix), len(cliFixable))
 	}
 }
+
+// (differentialFixtures lives in testcontract.go — one fixture place
+// shared by the CLI differential, the API golden, and the datasource's
+// differential.)
 
 func assertCVESets(t *testing.T, variant string, got, want map[string]bool) {
 	t.Helper()

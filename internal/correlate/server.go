@@ -17,12 +17,74 @@ package correlate
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 // maxAPIRows bounds the API payload: typical queues are small (a few
 // entries); a queue larger than this is truncated WITH the explicit
 // truncation note — the dashboard displays both.
 const maxAPIRows = 200
+
+// APIVersion is the version of the canonical queue schema these
+// responses speak. It is stamped on every response; a consumer that
+// does not recognize the version it receives refuses visibly instead of
+// parsing blind. The scanner adapters carry their own contract version
+// (AdapterAPIVersion) — this one is the queue/API contract, the layer
+// every consumer reads regardless of which scanner feeds the queues.
+//
+// v1: the shape below (scanner-agnostic by design — the fields describe
+// a finding joined against the threat store, never a specific scanner's
+// vocabulary; the scanner that produced the rows is named in the
+// `scanner` field, a piece of data, not a query dimension).
+const APIVersion = "v1"
+
+// apiNotes are the boundary notes carried on every queues response: the
+// fix-state provenance and the detection scope. They are part of the
+// contract — consumers surface them, never paraphrase them away.
+func apiNotes() []string {
+	return []string{
+		"fix data boundary: the FIXED IN field is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed",
+		"scope note: a CVE missing here can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) — never that none exist",
+	}
+}
+
+// queuesResponse is the canonical GET /v1/queues body. One struct is the
+// contract: the server marshals it, the conformance golden is written
+// from it, and every consumer decodes it — there is no second shape.
+// Optional fields (truncation, receipt) are omitted, never zero-faked.
+type queuesResponse struct {
+	SchemaVersion string     `json:"schema_version"`
+	Scanner       string     `json:"scanner"`
+	Variant       string     `json:"variant"`
+	Rows          []QueueRow `json:"rows"`
+	Truncated     bool       `json:"truncated,omitempty"`
+	TruncatedAt   int        `json:"truncated_at,omitempty"`
+	RecomputedAt  *time.Time `json:"recomputed_at,omitempty"`
+	State         State      `json:"state"`
+	Detail        string     `json:"detail"`
+	Receipt       *Receipt   `json:"receipt,omitempty"`
+	Notes         []string   `json:"notes"`
+}
+
+// stateResponse is the canonical GET /v1/state body.
+type stateResponse struct {
+	SchemaVersion string    `json:"schema_version"`
+	Scanner       string    `json:"scanner"`
+	State         State     `json:"state"`
+	Detail        string    `json:"detail"`
+	Stale         bool      `json:"stale"`
+	LastRecompute time.Time `json:"last_recompute"`
+	AdapterAPIVer string    `json:"adapter_api_version"`
+}
+
+// receiptResponse is the canonical GET /v1/receipt body.
+type receiptResponse struct {
+	SchemaVersion string  `json:"schema_version"`
+	Scanner       string  `json:"scanner"`
+	Receipt       Receipt `json:"receipt"`
+	State         State   `json:"state"`
+	Detail        string  `json:"detail"`
+}
 
 // Server exposes the module's read-only API:
 //
@@ -82,60 +144,56 @@ func (s *Server) queues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	queues, receipt, state, detail := s.engine.Snapshot()
+	resp := queuesResponse{
+		SchemaVersion: APIVersion,
+		Scanner:       s.engine.ScannerName(),
+		Variant:       variant,
+		Rows:          []QueueRow{},
+		State:         state,
+		Detail:        detail,
+		Notes:         apiNotes(),
+	}
 	q, ok := queues[variant]
 	if !ok {
 		// the honest non-ready state: the module names what is missing
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"variant": variant,
-			"rows":    []QueueRow{},
-			"state":   state,
-			"detail":  detail,
-			"notes": []string{
-				"fix data boundary: the FIXED IN field is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed",
-				"scope note: a CVE missing here can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) — never that none exist",
-			},
-		})
-		_ = receipt
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	truncated := len(q.Rows) > maxAPIRows
+	rows := q.Rows
 	if truncated {
-		q.Rows = q.Rows[:maxAPIRows]
+		rows = q.Rows[:maxAPIRows]
 	}
-	q.Truncated = truncated
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"variant":       q.Variant,
-		"rows":          q.Rows,
-		"truncated":     q.Truncated,
-		"truncated_at":  maxAPIRows,
-		"recomputed_at": q.RecomputedAt,
-		"state":         state,
-		"detail":        detail,
-		"receipt":       receipt,
-		"notes": []string{
-			"fix data boundary: the FIXED IN field is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed",
-			"scope note: a CVE missing here can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) — never that none exist",
-		},
-	})
+	at := q.RecomputedAt
+	resp.Rows = rows
+	resp.Truncated = truncated
+	resp.TruncatedAt = maxAPIRows
+	resp.RecomputedAt = &at
+	resp.Receipt = &receipt
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) receipt(w http.ResponseWriter, _ *http.Request) {
-	_, receipt, state, detail := s.engine.Snapshot()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"receipt": receipt,
-		"state":   state,
-		"detail":  detail,
+	r, state, detail := s.engine.SnapshotReceipt()
+	writeJSON(w, http.StatusOK, receiptResponse{
+		SchemaVersion: APIVersion,
+		Scanner:       s.engine.ScannerName(),
+		Receipt:       r,
+		State:         state,
+		Detail:        detail,
 	})
 }
 
 func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	_, _, state, detail := s.engine.Snapshot()
 	stale, lastAt := s.engine.StaleSince()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"state":               state,
-		"detail":              detail,
-		"stale":               stale,
-		"last_recompute":      lastAt,
-		"adapter_api_version": AdapterAPIVersion,
+	writeJSON(w, http.StatusOK, stateResponse{
+		SchemaVersion: APIVersion,
+		Scanner:       s.engine.ScannerName(),
+		State:         state,
+		Detail:        detail,
+		Stale:         stale,
+		LastRecompute: lastAt,
+		AdapterAPIVer: AdapterAPIVersion,
 	})
 }

@@ -1,0 +1,48 @@
+{
+  "schema_version": "v1",
+  "scanner": "trivy",
+  "variant": "kev",
+  "rows": [
+    {
+      "cve": "CVE-2026-0001",
+      "image": "nginx:1.25",
+      "workload": "/",
+      "namespace": "web",
+      "severity": "HIGH",
+      "cvss": 7.2,
+      "epss": 0.5,
+      "risk_score": 92,
+      "is_kev": true,
+      "fixed_in": [
+        "1.25.4"
+      ]
+    },
+    {
+      "cve": "CVE-2026-0002",
+      "image": "apache:2.4",
+      "workload": "/",
+      "namespace": "web",
+      "severity": "CRITICAL",
+      "cvss": 0,
+      "risk_score": 70,
+      "is_kev": true
+    }
+  ],
+  "recomputed_at": "2026-12-27T12:00:00Z",
+  "state": "ready",
+  "detail": "",
+  "receipt": {
+    "recomputed_at": "2026-12-27T12:00:00Z",
+    "inputs_hash": "fnv64:0123456789abcdef",
+    "report_count": 3,
+    "queue_sizes": {
+      "fixable": 1,
+      "kev": 2,
+      "no-fix": 1
+    }
+  },
+  "notes": [
+    "fix data boundary: the FIXED IN field is scanner-sourced (the fixed versions reported for the scanned artifacts); meerkat's enrichment does not carry fix data — an empty cell means no fix listed",
+    "scope note: a CVE missing here can mean an undetected package (a runtime unpacked from a tarball, a scanner that did not run) — never that none exist"
+  ]
+}
