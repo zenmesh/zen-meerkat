@@ -1,0 +1,22 @@
+{
+  "name": "zenmeerkat-datasource",
+  "version": "0.2.11",
+  "description": "Zen Meerkat action queues — the KEV, no-fix, and fixable queues as Grafana tables",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs && tsc --noEmit"
+  },
+  "dependencies": {
+    "@grafana/data": "13.3.2",
+    "@grafana/runtime": "13.3.2",
+    "@grafana/ui": "13.3.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.3",
+    "typescript": "5.9.3"
+  }
+}

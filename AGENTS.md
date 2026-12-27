@@ -32,6 +32,26 @@ grant. No feature may require it; unset `REDIS_URL` means never contacted.
 Operator interface only: commands, flags, endpoints, field names, limits.
 No internals beyond what this public repository already documents.
 
+## The datasource and the dashboard are scanner-agnostic
+
+The Grafana datasource plugin (`grafana-plugin/`, `internal/grafanads/`)
+speaks ONLY the correlate module's canonical queue schema — the versioned
+`/v1` API (`schema_version` stamped on every response). Trivy is the
+first adapter, not the design center:
+
+- Every scanner (Trivy now, Grype, Kubescape later) reaches Grafana
+  through a dyn-lib adapter into the correlate module; the datasource and
+  the dashboard never learn a scanner's vocabulary.
+- Scanner identity is DATA — the `scanner` field on every API response,
+  displayed by the consumers — never a query dimension the user selects.
+- The query surface is enumerated (variant + fixed severity/EPSS
+  buckets); no free-form URL, path, or query input anywhere.
+- A breaking change to the canonical schema bumps `APIVersion` with a
+  regenerated golden (`internal/correlate/testdata/`); consumers refuse
+  an unknown version VISIBLY instead of parsing blind.
+- New scanner support = a new adapter library + the conformance pass
+  against the same golden; zero datasource or dashboard changes.
+
 ## The naming law — prefix on surfaces, underscore only in the filename
 
 Anything that lands on PATH or in kubectl's plugin namespace carries the

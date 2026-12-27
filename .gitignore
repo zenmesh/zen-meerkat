@@ -17,3 +17,7 @@ coverage*.txt
 .idea/
 .vscode/
 .DS_Store
+
+# the grafana datasource plugin build artifacts
+grafana-plugin/node_modules/
+grafana-plugin/dist/

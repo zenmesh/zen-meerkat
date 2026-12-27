@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.11] — 2026-12-27
+
+### Added
+
+- **The Grafana datasource plugin** (`grafana-plugin/` + `internal/grafanads/`): the action queues as Grafana tables, served from the correlation module's canonical queue API. Scanner-agnostic by design — the plugin speaks the versioned queue schema only; Trivy, Grype, or Kubescape adapters all feed the same contract and the plugin does not change. The query editor takes three enumerated selectors (queue, severity buckets, EPSS buckets) and no free-form input. Empty renders empty; unreachable renders an error; a not-ready module renders empty with its state named; counts-vs-tables disagreements are named in the frame. The optional bearer token lives in Grafana's encrypted secure JSON store.
+- **The canonical queue schema is versioned and golden-pinned** — the `/v1` API stamps `schema_version` and the scanner identity on every response (`internal/correlate/testdata/canonical-queue-schema-v1.json` is the contract artifact; the datasource consumes it in CI). A breaking schema change is a version bump with a new golden, never a silent drift.
+- **The release chain covers the plugin**: the release publishes the plugin zip (sha256, keyless cosign signature + certificate, SPDX SBOM) and the `zen-meerkat-grafana` image variant (Grafana with the plugin pre-installed, multi-arch, keyless-signed); `scripts/verify-release.sh` verifies the zip, its signature, and its SBOM anonymously.
+
+### Changed
+
+- **The dashboard's action-queue tables render through the datasource plugin** — the Infinity JSON datasource path is kept as the documented legacy fallback (its backend JSON parser is a stub in current Grafana releases and cannot render the tables on Grafana 13+). The `# Grafana datasource` README documents both install paths.
+
 ## [0.2.10] — 2026-12-25
 
 ### Added

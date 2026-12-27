@@ -41,53 +41,40 @@ kubectl -n observability run probe --rm -i --restart=Never \
 
 ## Grafana side
 
-1. **Install the Infinity datasource plugin** on your grafana instance
-   (`yesoreyeram-infinity-datasource`):
-   - env var on the grafana pod: `GF_INSTALL_PLUGINS=yesoreyeram-infinity-datasource`
-     (the plugin downloads at startup — grafana needs egress to the plugin
-     catalog), or
-   - `grafana cli plugins install yesoreyeram-infinity-datasource` on the pod.
-2. **Provision the datasource** — uid `kev-exports`, the base URL = the
-   CORRELATE MODULE's API (the dashboard's tables query the BASE-RELATIVE
-   `/v1/queues?variant=…` paths, so the host comes from this base and the
-   release name/namespace stay the provisioning-time choices):
+The dashboard's Action-queues tables render through the **Zen Meerkat
+datasource plugin** — the primary path. The Infinity datasource below is
+the LEGACY fallback for environments where the plugin cannot be
+installed (current Grafana releases route every panel query through the
+backend, and Infinity's backend JSON parser is a stub — its tables
+render no data on Grafana 13+).
 
-   ```yaml
-   apiVersion: 1
-   datasources:
-     - name: KEV exports
-       uid: kev-exports
-       type: yesoreyeram-infinity-datasource
-       access: proxy
-       # THE BASE THE DASHBOARD'S TABLES RESOLVE AGAINST — point it at the
-       # correlate module's API (the service the dashboard's release name +
-       # namespace produce), NOT at the file-export server below:
-       url: http://meerkat-correlate.meerkat:8090
-       isDefault: false
-       jsonData:
-         auth_method: none
-         # the fetch allowlist MUST cover the base's host:port — the
-         # missing entry = the silently empty tables (found live):
-         allowedHosts:
-           - meerkat-correlate.meerkat
-           - '*'
-   ```
+1. **Install the datasource plugin** on your grafana instance
+   (`zenmesh-zenmeerkat-datasource`, shipped with the releases):
+   - the release zip unpacked into the plugins dir, or the
+     `ghcr.io/zenmesh/zen-meerkat-grafana:<version>` image (Grafana with
+     the plugin pre-installed) — see [grafana-plugin/README.md](../../../grafana-plugin/README.md),
+   - a self-built copy is unsigned: add the plugin id to
+     `GF_PLUGINS_ALLOW_UNSIGNED_PLUGINS` <!-- retired-token-exempt: a Grafana platform env var, not a meerkat token -->.
+2. **Configure the datasource** — the correlate module's API base URL
+   (the chart's correlate service; the plugin's health check names the
+   failure when it is wrong). No allowlist, no proxy hop: the plugin
+   backend fetches `/v1/queues` and `/v1/state` server-side.
+3. **Import the dashboard** — on import, grafana prompts for BOTH
+   datasources: the **Zen Meerkat datasource** (the tables' primary
+   path) and your Prometheus (the Health row).
 
-   Drop it into your grafana provisioning (`provisioning/datasources/`) or
-   create it through the UI (name it anything; the dashboard's datasource
-   VARIABLE selects it — set the uid `kev-exports` explicitly for the
-   GitOps installs). IMPORT NOTE: on import, grafana prompts for the
-   Infinity datasource — select the provisioned one.
-3. **Import the dashboard** — the Action-queues row's tables resolve
-   `/v1/queues?variant=…` against this datasource's base URL; the
-   generated-at trust stamp reads the module's recompute metric (the
-   metrics path — always works).
+**The Infinity fallback (legacy):** install
+`yesoreyeram-infinity-datasource`, provision the datasource (uid
+`kev-exports`) with the module's API as its base and the allowlist
+covering the base's host, and select it in the dashboard's Infinity
+variable. On Grafana 13+ its tables render no data (the stub parser) —
+it is kept for older grafana versions and plugin-less environments.
 
-Without the exporter or the plugin, the Action-queues panels show their
-honest no-data state — the **Health** row (freshness, severity, collector
-runs, Trivy correlation) works standalone on metrics alone. That split is
-the boundary: meerkat knows threats, Trivy knows your images, the CLI joins
-them, Grafana displays.
+Without the exporter, the plugin, or the module, the Action-queues
+panels show their honest no-data state — the **Health** row (freshness,
+severity, collector runs, Trivy correlation) works standalone on metrics
+alone. That split is the boundary: meerkat knows threats, Trivy knows
+your images, the CLI joins them, Grafana displays.
 
 ## What the queues answer
 

@@ -279,6 +279,21 @@ func (e *Engine) Snapshot() (map[string]Queue, Receipt, State, string) {
 	return q, e.receipt, e.state, e.detail
 }
 
+// SnapshotReceipt is the recompute receipt with the module state — the
+// /v1/receipt endpoint's view.
+func (e *Engine) SnapshotReceipt() (Receipt, State, string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.receipt, e.state, e.detail
+}
+
+// ScannerName names the scanner feeding the queues ("trivy", "grype",
+// ...). It is stamped on every API response: the scanner identity is a
+// piece of data the consumer displays, never a query dimension.
+func (e *Engine) ScannerName() string {
+	return e.adapter.ScannerName()
+}
+
 // StaleSince reports whether the last recompute is older than the bound.
 func (e *Engine) StaleSince() (bool, time.Time) {
 	e.mu.Lock()

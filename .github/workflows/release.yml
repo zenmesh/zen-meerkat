@@ -229,6 +229,141 @@ jobs:
             dist/trivy-adapter.so.spdx.json
           echo "Correlate adapter library (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
 
+  grafana-datasource:
+    name: Grafana datasource plugin — zip, signature, SBOM, grafana image variant
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+      id-token: write # keyless Sigstore signing (cosign sign-blob / cosign sign)
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: grafana-plugin/package-lock.json
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # THE PLUGIN RELEASE LAW (the same chain the adapter library rides):
+      # the plugin zip is built from the locked dependency tree, its
+      # manifest is stamped from the tag, the zip is SHA-256 digested and
+      # listed in checksums.txt, keyless-signed (cosign, certificate
+      # emitted), SBOM'd, and attached with every provenance artifact —
+      # a consumer can verify the zip without cloning anything.
+      - name: Build the plugin dist (frontend bundle + both backend arches)
+        run: |
+          set -euo pipefail
+          cd grafana-plugin && npm ci && npm run build && cd ..
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags '-s -w' \
+              -o "dist/gpx_zenmesh-zenmeerkat-datasource_linux_$arch" ./cmd/zenmeerkat-grafana-ds
+          done
+          python3 - "$VERSION" <<'EOF'
+          import datetime, json, pathlib, re, sys
+          version = sys.argv[1]
+          p = pathlib.Path('grafana-plugin/plugin.json')
+          m = json.loads(p.read_text())
+          # the release manifest is stamped from the tag: the repo copy
+          # carries the upcoming version, the released zip carries exactly it
+          if m['info']['version'] != version:
+              m['info']['version'] = version
+              m['info']['updated'] = datetime.date.today().isoformat()
+              p.write_text(json.dumps(m, indent=2) + '\n')
+          print('plugin manifest stamped:', version)
+          EOF
+          cp grafana-plugin/plugin.json dist/plugin.json
+          cp grafana-plugin/dist/module.js dist/module.js
+          cp -r grafana-plugin/img dist/img
+          cp grafana-plugin/README.md dist/README.md
+          cp LICENSE dist/LICENSE
+      - name: Smoke the plugin dist
+        run: |
+          set -euo pipefail
+          head -1 dist/module.js | grep -q '^define('
+          test -x dist/gpx_zenmesh-zenmeerkat-datasource_linux_amd64
+          test -x dist/gpx_zenmesh-zenmeerkat-datasource_linux_arm64
+          python3 -c "import json; m=json.load(open('dist/plugin.json')); assert m['backend'] and m['executable'].startswith('gpx_')"
+          # the differential + conformance battery at the tagged commit
+          go test ./internal/grafanads/ ./internal/correlate/ -count=1
+      - name: Zip, digest, and list the plugin
+        run: |
+          set -euo pipefail
+          ( cd dist && zip -qr "../dist/zenmesh-zenmeerkat-datasource-$VERSION.zip" . )
+          ( cd dist && sha256sum "zenmesh-zenmeerkat-datasource-$VERSION.zip" > "zenmesh-zenmeerkat-datasource-$VERSION.zip.sha256" )
+          DIGEST=$(awk '{print $1}' "dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sha256")
+          echo "plugin zip digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign the plugin zip (keyless, certificate emitted)
+        run: |
+          set -euo pipefail
+          ZIP="dist/zenmesh-zenmeerkat-datasource-$VERSION.zip"
+          cosign sign-blob --yes --output-signature "$ZIP.sig" --output-certificate "$ZIP.cert" "$ZIP"
+          cosign verify-blob --signature "$ZIP.sig" --certificate "$ZIP.cert" \
+            --certificate-identity-regexp '^https://github\.com/zenmesh/zen-meerkat/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$ZIP"
+          echo "plugin zip keyless-signed and verified" >> "$GITHUB_STEP_SUMMARY"
+      - name: SBOM the plugin zip
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          format: spdx-json
+          artifact: dist/zenmesh-zenmeerkat-datasource-${{ needs.image.outputs.version }}.zip
+          output-file: dist/zenmesh-zenmeerkat-datasource-${{ needs.image.outputs.version }}.zip.spdx.json
+      # THE PRIVATE-REGISTRY INSTALL PATH: the grafana image variant with
+      # the plugin pre-installed (multi-arch, from the same dist recipe
+      # via the Dockerfile's grafana-ds target). Clusters that cannot
+      # fetch release assets install this image instead; the zip is the
+      # public path.
+      - name: Build and push the grafana image variant (amd64 + arm64)
+        id: grafana_image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          target: grafana-ds
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/zenmesh/zen-meerkat-grafana:${{ needs.image.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            VCS_REVISION=${{ github.sha }}
+      - name: Sign the grafana image variant (keyless, by digest)
+        env:
+          GRAFANA_DIGEST: ${{ steps.grafana_image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$GRAFANA_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cosign sign --yes "ghcr.io/zenmesh/zen-meerkat-grafana@$GRAFANA_DIGEST"
+          cosign verify \
+            --certificate-identity-regexp '^https://github\.com/zenmesh/zen-meerkat/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "ghcr.io/zenmesh/zen-meerkat-grafana@$GRAFANA_DIGEST"
+          echo "Grafana variant: ghcr.io/zenmesh/zen-meerkat-grafana@$GRAFANA_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Attach the plugin artifacts to the release
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sha256 \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sig \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.cert \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.spdx.json
+          echo "Grafana datasource plugin (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
+
   chart:
     name: Chart — bind, sign-verify chain, publish, Artifact Hub, release
     needs: image
