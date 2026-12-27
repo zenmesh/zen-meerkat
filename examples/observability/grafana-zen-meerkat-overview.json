@@ -20,6 +20,15 @@
   "templating": {
     "list": [
       {
+        "name": "infinity",
+        "label": "Infinity datasource",
+        "type": "datasource",
+        "query": "yesoreyeram-infinity-datasource",
+        "current": {},
+        "hide": 0,
+        "refresh": 1
+      },
+      {
         "name": "datasource",
         "type": "datasource",
         "query": "prometheus",
@@ -313,7 +322,7 @@
       "description": "Actively-exploited CVEs found in your scanned artifacts, ranked by composite risk score. Built by the scheduled kev list export — the join is done by the tool that owns it; Grafana displays.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
-        "uid": "kev-exports"
+        "uid": "${infinity}"
       },
       "gridPos": {
         "x": 6,
@@ -325,11 +334,11 @@
         {
           "datasource": {
             "type": "yesoreyeram-infinity-datasource",
-            "uid": "kev-exports"
+            "uid": "${infinity}"
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=kev",
+          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=kev",
           "urlOptions": {
             "method": "GET"
           },
@@ -385,7 +394,7 @@
       "description": "Findings with NO fixed version reported for the scanned artifacts: a different operational job (vendor workaround + a revisit date), not an upgrade ticket.",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
-        "uid": "kev-exports"
+        "uid": "${infinity}"
       },
       "gridPos": {
         "x": 0,
@@ -397,11 +406,11 @@
         {
           "datasource": {
             "type": "yesoreyeram-infinity-datasource",
-            "uid": "kev-exports"
+            "uid": "${infinity}"
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=no-fix",
+          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=no-fix",
           "urlOptions": {
             "method": "GET"
           },
@@ -457,7 +466,7 @@
       "description": "Findings WITH a fixed version reported: the actionable urgent set (composable with --fail-on-kev for a CI gate).",
       "datasource": {
         "type": "yesoreyeram-infinity-datasource",
-        "uid": "kev-exports"
+        "uid": "${infinity}"
       },
       "gridPos": {
         "x": 12,
@@ -469,11 +478,11 @@
         {
           "datasource": {
             "type": "yesoreyeram-infinity-datasource",
-            "uid": "kev-exports"
+            "uid": "${infinity}"
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=fixable",
+          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=fixable",
           "urlOptions": {
             "method": "GET"
           },
@@ -547,7 +556,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**This dashboard shows what Trivy Operator reported and what meerkat collected.** A CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), **never that none exist**. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data. Collector freshness is the trust gate: do not trust the KEV/EPSS panels while a collector is stale or failed.\n\n**The Action queues row** reads scheduled `kev list` JSON exports (the CVE × image × fixed-in join is done by the CLI that owns it — meerkat knows threats, Trivy knows your images, the CLI joins them, Grafana displays). Check \"Queues generated at\" before trusting a queue; without the exporter installed (examples/observability/kev-exports/) those panels are honestly empty. No per-CVE metrics exist anywhere in this dashboard — label cardinality, and fix-state is scanner-sourced."
+        "content": "**This dashboard shows what Trivy Operator reported and what meerkat collected.** A CVE missing here can mean an undetected package (e.g. a runtime unpacked from a tarball), **never that none exist**. FIXED IN state is scanner-sourced; meerkat enrichment carries no fix data. Collector freshness is the trust gate: do not trust the KEV/EPSS panels while a collector is stale or failed.\n\n**The Action queues row** reads scheduled `kev list` JSON exports (the CVE × image × fixed-in join is done by the CLI that owns it — meerkat knows threats, Trivy knows your images, the CLI joins them, Grafana displays). Check \"Queues generated at\" before trusting a queue; without the exporter installed (examples/observability/kev-exports/) those panels are honestly empty. No per-CVE metrics exist anywhere in this dashboard — label cardinality, and fix-state is scanner-sourced.\n\nThe row-level queue tables read the correlate module through the **Infinity datasource** — select it in the \"Infinity datasource\" variable above (provision uid `kev-exports` per examples/observability/kev-exports/). A misconfigured datasource shows the honest fetch error on the tables — it is never silently empty: the size stats above come from metrics and always work."
       }
     },
     {
