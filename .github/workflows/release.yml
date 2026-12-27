@@ -278,7 +278,10 @@ jobs:
       - name: Attach the binaries to the release
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" \
+          # --clobber: a re-tagged re-run replaces the earlier attempt's
+          # assets instead of refusing them (found live on the v0.2.11
+          # re-run — the first attempt had already attached the archives)
+          gh release upload --clobber "$RELEASE_TAG" \
             dist/zen-meerkat_linux_amd64.tar.gz \
             dist/zen-meerkat_linux_arm64.tar.gz \
             dist/zen-meerkat_darwin_amd64.tar.gz \
@@ -313,7 +316,7 @@ jobs:
       - name: Attach the adapter artifacts to the release
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" \
+          gh release upload --clobber "$RELEASE_TAG" \
             dist/trivy-adapter.so dist/trivy-adapter.so.sha256 \
             dist/trivy-adapter.digest dist/trivy-adapter.so.bundle \
             dist/trivy-adapter.so.spdx.json
@@ -517,7 +520,7 @@ jobs:
       - name: Attach the plugin artifacts to the release
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" \
+          gh release upload --clobber "$RELEASE_TAG" \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sha256 \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.bundle \
@@ -643,7 +646,10 @@ jobs:
             else
               gh release create "$RELEASE_TAG" --verify-tag --title "Zen Meerkat $VERSION" --notes-file /tmp/notes.md
             fi
+          else
+            # a re-tagged re-run re-pins the notes (the digest of THIS run)
+            gh release edit "$RELEASE_TAG" --notes-file /tmp/notes.md
           fi
-          gh release upload "$RELEASE_TAG" "/tmp/chart-out/zen-meerkat-$VERSION.tgz" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.sha256" /tmp/chart-out/index.yaml /tmp/chart-out/artifacthub-repo.yml /tmp/sbom.spdx.json
+          gh release upload --clobber "$RELEASE_TAG" "/tmp/chart-out/zen-meerkat-$VERSION.tgz" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.sha256" /tmp/chart-out/index.yaml /tmp/chart-out/artifacthub-repo.yml /tmp/sbom.spdx.json
           echo "Public Helm repository: https://github.com/$GITHUB_REPOSITORY/releases/latest/download" >> "$GITHUB_STEP_SUMMARY"
           echo "Chart: oci://ghcr.io/zenmesh/charts/zen-meerkat version $VERSION" >> "$GITHUB_STEP_SUMMARY"
