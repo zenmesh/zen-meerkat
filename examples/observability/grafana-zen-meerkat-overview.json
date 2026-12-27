@@ -66,7 +66,7 @@
     {
       "id": 201,
       "type": "stat",
-      "title": "Queues generated at",
+      "title": "Queues age (since recompute)",
       "description": "The last queue recompute time — from the correlate module's bounded metric. Stale beyond the collector cadence means the queues are aging; trust the Health row then.",
       "datasource": {
         "type": "prometheus",
@@ -84,7 +84,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(zen_meerkat_correlate_last_recompute_timestamp_seconds)",
+          "expr": "time() - max(zen_meerkat_correlate_last_recompute_timestamp_seconds)",
           "instant": true,
           "refId": "A"
         }
@@ -101,6 +101,7 @@
           "color": {
             "mode": "thresholds"
           },
+          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -110,11 +111,11 @@
               },
               {
                 "color": "yellow",
-                "value": 93600
+                "value": 72000
               },
               {
                 "color": "red",
-                "value": 100800
+                "value": 93600
               }
             ]
           }
