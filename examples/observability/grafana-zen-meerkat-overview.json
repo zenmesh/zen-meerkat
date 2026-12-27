@@ -26,6 +26,16 @@
         "label": "Datasource"
       },
       {
+        "name": "module_api",
+        "label": "Correlate module API base URL",
+        "type": "textbox",
+        "current": {
+          "value": "http://meerkat-correlate.meerkat:8090",
+          "text": "http://meerkat-correlate.meerkat:8090"
+        },
+        "hide": 0
+      },
+      {
         "name": "poll_hours",
         "type": "custom",
         "label": "Collector cadence (h)",
@@ -329,7 +339,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=kev",
+          "url": "${module_api}/v1/queues?variant=kev",
           "urlOptions": {
             "method": "GET"
           },
@@ -401,7 +411,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=no-fix",
+          "url": "${module_api}/v1/queues?variant=no-fix",
           "urlOptions": {
             "method": "GET"
           },
@@ -473,7 +483,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "http://meerkat-correlate.meerkat:8090/v1/queues?variant=fixable",
+          "url": "${module_api}/v1/queues?variant=fixable",
           "urlOptions": {
             "method": "GET"
           },
