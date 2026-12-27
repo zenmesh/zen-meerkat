@@ -215,7 +215,7 @@ jobs:
           DIGEST=$(sha256sum dist/trivy-adapter.so | awk '{print $1}')
           printf '%s  trivy-adapter.so\n' "$DIGEST" > dist/trivy-adapter.so.sha256
           printf '%s' "$DIGEST" > dist/trivy-adapter.digest
-          cosign sign-blob --yes --output-signature dist/trivy-adapter.so.sig dist/trivy-adapter.so
+          cosign sign-blob --yes --bundle dist/trivy-adapter.so.bundle dist/trivy-adapter.so
           echo "adapter digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
       - name: SBOM the adapter library
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -228,7 +228,7 @@ jobs:
           set -euo pipefail
           gh release upload "$RELEASE_TAG" \
             dist/trivy-adapter.so dist/trivy-adapter.so.sha256 \
-            dist/trivy-adapter.digest dist/trivy-adapter.so.sig \
+            dist/trivy-adapter.digest dist/trivy-adapter.so.bundle \
             dist/trivy-adapter.so.spdx.json
           echo "Correlate adapter library (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
 
@@ -312,8 +312,8 @@ jobs:
         run: |
           set -euo pipefail
           ZIP="dist/zenmesh-zenmeerkat-datasource-$VERSION.zip"
-          cosign sign-blob --yes --output-signature "$ZIP.sig" --output-certificate "$ZIP.cert" "$ZIP"
-          cosign verify-blob --signature "$ZIP.sig" --certificate "$ZIP.cert" \
+          cosign sign-blob --yes --bundle "$ZIP.bundle" "$ZIP"
+          cosign verify-blob --bundle "$ZIP.bundle" \
             --certificate-identity-regexp '^https://github\.com/zenmesh/zen-meerkat/' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "$ZIP"
@@ -362,8 +362,7 @@ jobs:
           gh release upload "$RELEASE_TAG" \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sha256 \
-            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.sig \
-            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.cert \
+            dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.bundle \
             dist/zenmesh-zenmeerkat-datasource-$VERSION.zip.spdx.json
           echo "Grafana datasource plugin (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
 

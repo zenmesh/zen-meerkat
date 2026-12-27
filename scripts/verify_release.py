@@ -559,23 +559,19 @@ class Verifier:
             )
         else:
             try:
-                sig = self.fetch.fetch(f"{base}.zip.sig")
-                cert = self.fetch.fetch(f"{base}.zip.cert")
-                (self.tmp / "plugin.zip.sig").write_bytes(sig)
-                (self.tmp / "plugin.zip.cert").write_bytes(cert)
+                bundle = self.fetch.fetch(f"{base}.zip.bundle")
+                (self.tmp / "plugin.zip.bundle").write_bytes(bundle)
             except FetchError:
                 self.record(
                     "SKIP",
                     "grafana-ds-signature",
-                    "the plugin zip's .sig/.cert assets were not found on the release",
+                    "the plugin zip's .bundle asset was not found on the release",
                 )
             else:
                 ok = self.cosign(
                     "verify-blob",
-                    "--signature",
-                    str(self.tmp / "plugin.zip.sig"),
-                    "--certificate",
-                    str(self.tmp / "plugin.zip.cert"),
+                    "--bundle",
+                    str(self.tmp / "plugin.zip.bundle"),
                     "--certificate-identity-regexp",
                     COSIGN_IDENTITY_REGEXP,
                     "--certificate-oidc-issuer",
