@@ -22,20 +22,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  image:
-    name: Image — build, push, sign (keyless)
+  qualifier:
+    name: Qualifier — the version validation + the receipt binding
     runs-on: ubuntu-latest
-    # the multi-arch build now carries the grafana datasource stages (the
-    # SDK's module graph + the frontend toolchain per arch): 45 min died
-    # live on the v0.2.11 image job
-    timeout-minutes: 75
-    permissions:
-      contents: read
-      packages: write
-      id-token: write # keyless Sigstore signing (cosign sign --yes)
+    timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
-      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,31 +79,126 @@ jobs:
               sys.exit(f"receipt generation {r['generation'][:12]} != tagged commit {head[:12]}")
           print(f"candidate bound: {head[:12]}")
           EOF
+
+  # THE NATIVE-ARCH BUILDS: each architecture compiles on its OWN runner
+  # (the arm64 runner is free for public repositories) — no QEMU emulation
+  # anywhere, which is what made the single multi-arch build take 45+
+  # minutes. The per-arch images push to staging tags; the merge job
+  # assembles the manifest list and the signature/attestation bind to the
+  # list digest exactly as before.
+  image-amd64:
+    name: Image amd64 — build, push (native)
+    needs: qualifier
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push release image (amd64 + arm64)
+      - name: Build and push the amd64 image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
-          tags: ghcr.io/zenmesh/zen-meerkat:${{ steps.version.outputs.version }}
+          provenance: false # the merge job's list is the published surface
+          tags: ghcr.io/zenmesh/zen-meerkat:${{ needs.qualifier.outputs.version }}-amd64
           labels: |
             org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.version=${{ needs.qualifier.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
             VCS_REVISION=${{ github.sha }}
+
+  image-arm64:
+    name: Image arm64 — build, push (native runner)
+    needs: qualifier
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the arm64 image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ghcr.io/zenmesh/zen-meerkat:${{ needs.qualifier.outputs.version }}-arm64
+          labels: |
+            org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.qualifier.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VCS_REVISION=${{ github.sha }}
+
+  image:
+    name: Image — merge the arch manifests, sign (keyless)
+    needs: [qualifier, image-amd64, image-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless Sigstore signing (cosign sign --yes)
+    outputs:
+      version: ${{ needs.qualifier.outputs.version }}
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merge the per-arch images into the release manifest list
+        id: merge
+        env:
+          VERSION: ${{ needs.qualifier.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            -t "ghcr.io/zenmesh/zen-meerkat:$VERSION" \
+            "ghcr.io/zenmesh/zen-meerkat:$VERSION-amd64" \
+            "ghcr.io/zenmesh/zen-meerkat:$VERSION-arm64"
+          # the raw list manifest's sha256 IS its registry digest — the
+          # same value verify_release.py computes for the image-digest check
+          DIGEST=$(docker buildx imagetools inspect "ghcr.io/zenmesh/zen-meerkat:$VERSION" --raw | sha256sum | awk '{print "sha256:"$1}')
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Verify published image manifest
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
+          VERSION: ${{ needs.qualifier.outputs.version }}
         run: |
           set -euo pipefail
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
@@ -121,7 +208,7 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign the published image (keyless, by digest)
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
           cosign sign --yes "ghcr.io/zenmesh/zen-meerkat@$DIGEST"
@@ -232,9 +319,87 @@ jobs:
             dist/trivy-adapter.so.spdx.json
           echo "Correlate adapter library (digest-pinned, cosign-signed, SBOM attached) attached" >> "$GITHUB_STEP_SUMMARY"
 
+  grafana-ds-amd64:
+    name: Grafana image variant amd64 — build, push (native)
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the amd64 grafana variant
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          target: grafana-ds
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ghcr.io/zenmesh/zen-meerkat-grafana:${{ needs.image.outputs.version }}-amd64
+          labels: |
+            org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VCS_REVISION=${{ github.sha }}
+
+  grafana-ds-arm64:
+    name: Grafana image variant arm64 — build, push (native runner)
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the arm64 grafana variant
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          target: grafana-ds
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ghcr.io/zenmesh/zen-meerkat-grafana:${{ needs.image.outputs.version }}-arm64
+          labels: |
+            org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            VCS_REVISION=${{ github.sha }}
+
   grafana-datasource:
     name: Grafana datasource plugin — zip, signature, SBOM, grafana image variant
-    needs: image
+    needs: [image, grafana-ds-amd64, grafana-ds-arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -329,26 +494,19 @@ jobs:
       # via the Dockerfile's grafana-ds target). Clusters that cannot
       # fetch release assets install this image instead; the zip is the
       # public path.
-      - name: Build and push the grafana image variant (amd64 + arm64)
+      - name: Merge the per-arch grafana images and sign (keyless, by digest)
         id: grafana_image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ./Dockerfile
-          target: grafana-ds
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ghcr.io/zenmesh/zen-meerkat-grafana:${{ needs.image.outputs.version }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/zenmesh/zen-meerkat
-            org.opencontainers.image.revision=${{ github.sha }}
-          build-args: |
-            VCS_REVISION=${{ github.sha }}
-      - name: Sign the grafana image variant (keyless, by digest)
         env:
-          GRAFANA_DIGEST: ${{ steps.grafana_image.outputs.digest }}
+          VERSION: ${{ needs.image.outputs.version }}
+          AMD64_DIGEST: ${{ needs.grafana-ds-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.grafana-ds-arm64.outputs.digest }}
         run: |
           set -euo pipefail
+          docker buildx imagetools create \
+            -t "ghcr.io/zenmesh/zen-meerkat-grafana:$VERSION" \
+            "ghcr.io/zenmesh/zen-meerkat-grafana:$VERSION-amd64" \
+            "ghcr.io/zenmesh/zen-meerkat-grafana:$VERSION-arm64"
+          GRAFANA_DIGEST=$(docker buildx imagetools inspect "ghcr.io/zenmesh/zen-meerkat-grafana:$VERSION" --raw | sha256sum | awk '{print "sha256:"$1}')
           [[ "$GRAFANA_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           cosign sign --yes "ghcr.io/zenmesh/zen-meerkat-grafana@$GRAFANA_DIGEST"
           cosign verify \
