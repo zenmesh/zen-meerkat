@@ -63,7 +63,8 @@ COPY grafana-plugin/package.json grafana-plugin/package-lock.json ./
 # module bundle is built from the locked versions, not whatever npm
 # resolves today)
 RUN npm ci
-COPY grafana-plugin/build.mjs grafana-plugin/tsconfig.json grafana-plugin/src ./grafana-plugin/
+COPY grafana-plugin/build.mjs grafana-plugin/tsconfig.json ./grafana-plugin/
+COPY grafana-plugin/src/ ./grafana-plugin/src/
 RUN cd grafana-plugin && node build.mjs && mkdir -p /dist && cp dist/module.js /dist/module.js
 
 FROM ${BUILDER_IMAGE} AS grafana-ds-backend
@@ -85,12 +86,23 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags '-
 FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana-ds
 # TARGETARCH must be re-declared per stage (ARG scope); buildx overrides
 ARG TARGETARCH=amd64
-COPY --from=grafana-ds-frontend /dist/module.js /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/module.js
-COPY --from=grafana-ds-backend /dist/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH} /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH}
-COPY grafana-plugin/plugin.json /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/plugin.json
-COPY grafana-plugin/img/ /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/img/
-COPY grafana-plugin/README.md /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/README.md
-COPY LICENSE /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/LICENSE
+# The plugin lives at /opt/grafana-plugins, NOT /var/lib/grafana/plugins:
+# chart-managed grafana deployments mount a data volume over
+# /var/lib/grafana, which would shadow anything baked into the image.
+# Point grafana at this directory with GF_PATHS_PLUGINS (the chart's
+# env); grafana's uid needs write access for GF_INSTALL_PLUGINS.
+ENV GF_PATHS_PLUGINS=/opt/grafana-plugins
+# the official grafana image's final USER is 472 — drop to root for the
+# directory preparation, back to 472 for the runtime
+USER root
+RUN mkdir -p /opt/grafana-plugins && chown -R 472:472 /opt/grafana-plugins
+USER 472
+COPY --from=grafana-ds-frontend /dist/module.js /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/module.js
+COPY --from=grafana-ds-backend /dist/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH} /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH}
+COPY grafana-plugin/plugin.json /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/plugin.json
+COPY grafana-plugin/img/ /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/img/
+COPY grafana-plugin/README.md /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/README.md
+COPY LICENSE /opt/grafana-plugins/zenmesh-zenmeerkat-datasource/LICENSE
 
 FROM alpine:${ALPINE_VERSION}
 # Upgrade base packages to the latest patched point releases within the
