@@ -338,7 +338,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=kev",
+          "url": "/v1/queues?variant=kev",
           "urlOptions": {
             "method": "GET"
           },
@@ -410,7 +410,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=no-fix",
+          "url": "/v1/queues?variant=no-fix",
           "urlOptions": {
             "method": "GET"
           },
@@ -482,7 +482,7 @@
           },
           "type": "json",
           "format": "table",
-          "url": "/api/datasources/proxy/uid/kev-exports/v1/queues?variant=fixable",
+          "url": "/v1/queues?variant=fixable",
           "urlOptions": {
             "method": "GET"
           },
