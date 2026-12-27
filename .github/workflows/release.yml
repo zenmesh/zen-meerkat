@@ -288,6 +288,7 @@ jobs:
             dist/zen-meerkat_darwin_arm64.tar.gz \
             dist/checksums.txt
           echo "Plugin archives + checksums attached" >> "$GITHUB_STEP_SUMMARY"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # THE CORRELATE ADAPTER RELEASE LAW: the scanner adapter library ships
       # with its SHA-256 digest pinned, a cosign signature over the file,
       # and an SPDX SBOM — the correlate module's loader refuses to load
@@ -427,6 +428,11 @@ jobs:
           cache: npm
           cache-dependency-path: grafana-plugin/package-lock.json
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       # THE PLUGIN RELEASE LAW (the same chain the adapter library rides):
       # the plugin zip is built from the locked dependency tree, its
       # manifest is stamped from the tag, the zip is SHA-256 digested and
