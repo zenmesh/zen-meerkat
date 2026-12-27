@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/master/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "datasource",
+  "name": "Zen Meerkat",
+  "id": "zenmesh-zenmeerkat-datasource",
+  "info": {
+    "description": "Zen Meerkat action queues for Grafana: the KEV, no-fix, and fixable vulnerability queues as tables. Reads the canonical queue schema from the zen-meerkat correlation module — scanner-agnostic (Trivy, Grype, Kubescape adapters all feed the same contract).",
+    "author": {
+      "name": "Zen Mesh"
+    },
+    "keywords": [
+      "kev",
+      "vulnerability",
+      "security",
+      "trivy",
+      "vulnerability reports"
+    ],
+    "logos": {
+      "small": "img/logo.svg",
+      "large": "img/logo.svg"
+    },
+    "links": [
+      {
+        "name": "Project site",
+        "url": "https://zen-mesh.io"
+      },
+      {
+        "name": "License",
+        "url": "https://github.com/zenmesh/zen-meerkat/blob/main/LICENSE"
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "Action queues",
+        "path": "img/screenshot.png"
+      }
+    ],
+    "version": "0.2.11",
+    "updated": "2026-12-27"
+  },
+  "backend": true,
+  "executable": "gpx_zenmesh-zenmeerkat-datasource",
+  "alerting": false,
+  "metrics": true,
+  "dependencies": {
+    "grafanaDependency": ">=11.0.0",
+    "plugins": []
+  }
+}
