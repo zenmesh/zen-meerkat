@@ -103,10 +103,29 @@ spec:
               cd /exports
               while true; do
                 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) exporting the action queues"
-                # tmp+rename so nginx never serves a half-written file
-                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} > kev-ranked.json.tmp && mv kev-ranked.json.tmp kev-ranked.json
-                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --no-fix > kev-nofix.json.tmp && mv kev-nofix.json.tmp kev-nofix.json
-                /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --fixable > kev-fixable.json.tmp && mv kev-fixable.json.tmp kev-fixable.json
+                # tmp+rename so nginx never serves a half-written file; a
+                # failed export (the meerkat API mid-roll, a network blip)
+                # logs and leaves the PREVIOUS export in place — the loop
+                # must survive failures or the pod crashloops through every
+                # deployment window
+                if /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} > kev-ranked.json.tmp; then
+                  mv kev-ranked.json.tmp kev-ranked.json
+                else
+                  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) the ranked export failed; keeping the previous"
+                  rm -f kev-ranked.json.tmp
+                fi
+                if /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --no-fix > kev-nofix.json.tmp; then
+                  mv kev-nofix.json.tmp kev-nofix.json
+                else
+                  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) the no-fix export failed; keeping the previous"
+                  rm -f kev-nofix.json.tmp
+                fi
+                if /home/zenuser/zen-meerkat kev list -o json ${MEERKAT_URL:+--server "$MEERKAT_URL"} --fixable > kev-fixable.json.tmp; then
+                  mv kev-fixable.json.tmp kev-fixable.json
+                else
+                  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) the fixable export failed; keeping the previous"
+                  rm -f kev-fixable.json.tmp
+                fi
                 date -u +%Y-%m-%dT%H:%M:%SZ > generated_at.txt.tmp && mv generated_at.txt.tmp generated_at.txt
                 sleep "$INTERVAL"
               done
