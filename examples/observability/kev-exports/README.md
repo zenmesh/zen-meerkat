@@ -47,8 +47,10 @@ kubectl -n observability run probe --rm -i --restart=Never \
      (the plugin downloads at startup — grafana needs egress to the plugin
      catalog), or
    - `grafana cli plugins install yesoreyeram-infinity-datasource` on the pod.
-2. **Provision the datasource** (uid `kev-exports`, the URL the exporter
-   serves):
+2. **Provision the datasource** — uid `kev-exports`, the base URL = the
+   CORRELATE MODULE's API (the dashboard's tables query the BASE-RELATIVE
+   `/v1/queues?variant=…` paths, so the host comes from this base and the
+   release name/namespace stay the provisioning-time choices):
 
    ```yaml
    apiVersion: 1
@@ -57,18 +59,29 @@ kubectl -n observability run probe --rm -i --restart=Never \
        uid: kev-exports
        type: yesoreyeram-infinity-datasource
        access: proxy
-       url: http://kev-exports.observability.svc.cluster.local
+       # THE BASE THE DASHBOARD'S TABLES RESOLVE AGAINST — point it at the
+       # correlate module's API (the service the dashboard's release name +
+       # namespace produce), NOT at the file-export server below:
+       url: http://meerkat-correlate.meerkat:8090
        isDefault: false
        jsonData:
          auth_method: none
+         # the fetch allowlist MUST cover the base's host:port — the
+         # missing entry = the silently empty tables (found live):
+         allowedHosts:
+           - meerkat-correlate.meerkat
+           - '*'
    ```
 
    Drop it into your grafana provisioning (`provisioning/datasources/`) or
-   create it through the UI (name it anything; the dashboard references the
-   **uid** `kev-exports` — set it explicitly).
-3. **Import the dashboard** — the Action-queues row reads
-   `kev-ranked.json`, `kev-nofix.json`, `kev-fixable.json`, and
-   `generated_at.txt` through that datasource.
+   create it through the UI (name it anything; the dashboard's datasource
+   VARIABLE selects it — set the uid `kev-exports` explicitly for the
+   GitOps installs). IMPORT NOTE: on import, grafana prompts for the
+   Infinity datasource — select the provisioned one.
+3. **Import the dashboard** — the Action-queues row's tables resolve
+   `/v1/queues?variant=…` against this datasource's base URL; the
+   generated-at trust stamp reads the module's recompute metric (the
+   metrics path — always works).
 
 Without the exporter or the plugin, the Action-queues panels show their
 honest no-data state — the **Health** row (freshness, severity, collector
@@ -87,6 +100,8 @@ them, Grafana displays.
 Each report is the versioned `zen-meerkat.kev/v1` document (freshness,
 summary, the honest-scope notes, and the CVE rows with `cve`, `cvss`,
 `epss`, `risk_score`, `fixed_in`, `workloads`, `namespaces`). The
-`generated_at.txt` panel is the trust stamp: the queues are only as fresh
-as the export — if it is stale, trust the Health row's freshness verdict
-instead.
+exporter's files remain useful for the scripted consumers (the cron
+pipelines, the CI gates) — but the dashboard's tables read the
+CORRELATE MODULE's API instead (the same rows, event-driven — see the
+provisioning above). The queue-freshness trust stamp on the dashboard
+comes from the module's recompute metric.
