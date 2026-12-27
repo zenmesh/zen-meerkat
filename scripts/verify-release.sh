@@ -24,6 +24,8 @@
 #   6. source-generation   the image's revision label == the commit the
 #                          release tag points at
 #   7. chart-version       the chart index carries exactly this version
+#   8. grafana-ds-plugin   the datasource plugin zip: hash, keyless
+#                          signature, SPDX SBOM (signature needs cosign)
 #
 # Exit codes: 0 every check passed; 1 any check FAILED; 3 PARTIAL (some
 # checks skipped — each skip is named with the tool it needs). Absence of
@@ -227,7 +229,51 @@ check_chart_version() {
   fi
 }
 
-# ---- run --------------------------------------------------------------------
+check_grafana_plugin() {
+  # the Grafana datasource plugin zip: present, hash-true, keyless-signed,
+  # SBOM carried. The plugin is a released artifact with its own
+  # provenance chain — absence is a FAIL, never a smaller sample.
+  local base="https://github.com/$REPO/releases/download/$TAG_PREFIX$VERSION/zenmesh-zenmeerkat-datasource-$VERSION"
+  local zip="$TMP/plugin.zip"
+  if ! fetch "$base.zip" "$zip"; then
+    record "FAIL" "grafana-ds-plugin" "the datasource plugin zip is not attached to the release"
+    return
+  fi
+  if fetch "$base.zip.sha256" "$TMP/plugin.zip.sha256"; then
+    if echo "$(awk '{print $1}' "$TMP/plugin.zip.sha256")  $zip" | sha256sum -c --quiet >/dev/null 2>&1; then
+      record "PASS" "grafana-ds-plugin" "the plugin zip matches its published sha256"
+    else
+      record "FAIL" "grafana-ds-plugin" "the plugin zip does not match its published sha256"
+      return
+    fi
+  else
+    record "FAIL" "grafana-ds-plugin" "the plugin zip's .sha256 is not attached"
+    return
+  fi
+  if command -v cosign >/dev/null 2>&1 && fetch "$base.zip.sig" "$TMP/plugin.zip.sig" && fetch "$base.zip.cert" "$TMP/plugin.zip.cert"; then
+    if cosign verify-blob --signature "$TMP/plugin.zip.sig" --certificate "$TMP/plugin.zip.cert" \
+         --certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \
+         --certificate-oidc-issuer "$COSIGN_OIDC_ISSUER" "$zip" >/dev/null 2>&1; then
+      record "PASS" "grafana-ds-signature" "the plugin zip's keyless signature is valid (this repository's release workflow)"
+    else
+      record "FAIL" "grafana-ds-signature" "no valid keyless signature on the plugin zip"
+    fi
+  elif ! command -v cosign >/dev/null 2>&1; then
+    record "SKIP" "grafana-ds-signature" "cosign is not installed — install it to verify the plugin signature"
+  else
+    record "SKIP" "grafana-ds-signature" "the plugin zip's .sig/.cert assets were not found on the release"
+  fi
+  if fetch "$base.zip.spdx.json" "$TMP/plugin.spdx.json"; then
+    if python3 -c "import json; d=json.load(open('$TMP/plugin.spdx.json')); assert d.get('spdxVersion')" 2>/dev/null; then
+      record "PASS" "grafana-ds-sbom" "the plugin zip carries an SPDX SBOM"
+    else
+      record "FAIL" "grafana-ds-sbom" "the plugin SBOM asset does not parse as SPDX"
+    fi
+  else
+    record "FAIL" "grafana-ds-sbom" "the plugin SBOM is not attached to the release"
+  fi
+}
+
 if [ "$MODE" = "offline" ]; then
   if [ ! -d "$OFFLINE_DIR" ]; then echo "offline dir not found: $OFFLINE_DIR" >&2; exit 2; fi
   check_artifact_hashes "$OFFLINE_DIR"
@@ -249,7 +295,10 @@ else
   check_cosign_signature "$WANT_DIGEST"
   check_source_generation
   check_chart_version
+  check_grafana_plugin
 fi
+
+# ---- run --------------------------------------------------------------------
 
 # ---- report -----------------------------------------------------------------
 fails=0; skips=0; passes=0

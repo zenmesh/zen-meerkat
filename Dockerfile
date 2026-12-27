@@ -48,6 +48,50 @@ COPY plugin/ ./plugin/
 RUN CGO_ENABLED=1 go build -tags correlateplugin -trimpath -o /out/zen-meerkat-correlate ./cmd/zen-meerkat-correlate \
     && CGO_ENABLED=1 go build -tags correlateplugin -buildmode=plugin -trimpath -o /out/trivy-adapter.so ./plugin/trivy
 
+# The OPTIONAL Grafana datasource plugin (the dashboards' action-queue
+# tables): a SEPARATE artifact — the meerkat image below does not carry
+# it. Two install paths: the signed plugin zip attached to the release
+# (GF_INSTALL_PLUGINS from a URL, or unpacked into the plugins dir), and
+# this image variant — Grafana with the plugin pre-installed — for
+# clusters that pull from a private registry. Same recipe both ways
+# (esbuild module + gpx backend per arch), so the zip and the image
+# cannot drift.
+FROM node:22-alpine AS grafana-ds-frontend
+WORKDIR /build
+COPY grafana-plugin/package.json grafana-plugin/package-lock.json ./
+# the lockfile pins the frontend dependency tree (supply-chain law: the
+# module bundle is built from the locked versions, not whatever npm
+# resolves today)
+RUN npm ci
+COPY grafana-plugin/build.mjs grafana-plugin/tsconfig.json grafana-plugin/src ./grafana-plugin/
+RUN cd grafana-plugin && node build.mjs && mkdir -p /dist && cp dist/module.js /dist/module.js
+
+FROM ${BUILDER_IMAGE} AS grafana-ds-backend
+# TARGETARCH is a buildx-provided arg (multi-arch builds override it per
+# platform); the default covers plain single-arch builds
+ARG TARGETARCH=amd64
+RUN apk add --no-cache git
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+# CGO off: the datasource speaks plain HTTP (no dlopen, no plugin builds)
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags '-s -w' \
+    -o /dist/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH} ./cmd/zenmeerkat-grafana-ds
+
+# The base is DIGEST-PINNED (the same supply-chain law as the builder
+# image): the released grafana variant is exactly this Grafana build.
+FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana-ds
+# TARGETARCH must be re-declared per stage (ARG scope); buildx overrides
+ARG TARGETARCH=amd64
+COPY --from=grafana-ds-frontend /dist/module.js /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/module.js
+COPY --from=grafana-ds-backend /dist/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH} /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/gpx_zenmesh-zenmeerkat-datasource_linux_${TARGETARCH}
+COPY grafana-plugin/plugin.json /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/plugin.json
+COPY grafana-plugin/img/ /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/img/
+COPY grafana-plugin/README.md /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/README.md
+COPY LICENSE /var/lib/grafana/plugins/zenmesh-zenmeerkat-datasource/LICENSE
+
 FROM alpine:${ALPINE_VERSION}
 # Upgrade base packages to the latest patched point releases within the
 # pinned minor (the floating base tag can lag a fix by one busybox patch;

@@ -149,6 +149,52 @@ jobs:
       - name: Documented tokens must derive from the source and the chart
         run: python3 scripts/guard_doc_tokens.py
 
+  grafana-datasource:
+    name: Grafana datasource plugin — build + conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: grafana-plugin/package-lock.json
+      - name: Build the plugin (frontend bundle + backend binary + plugin dir)
+        run: |
+          set -euo pipefail
+          cd grafana-plugin && npm ci && npm run build && cd ..
+          go build -trimpath -ldflags '-s -w' -o grafana-plugin/dist/gpx_zenmesh-zenmeerkat-datasource_linux_amd64 ./cmd/zenmeerkat-grafana-ds
+          cp grafana-plugin/plugin.json grafana-plugin/dist/plugin.json
+          cp -r grafana-plugin/img grafana-plugin/dist/img
+          cp grafana-plugin/README.md grafana-plugin/dist/README.md
+          cp LICENSE grafana-plugin/dist/LICENSE
+          python3 - <<'EOF'
+          import json
+          m = json.load(open('grafana-plugin/dist/plugin.json'))
+          assert m['type'] == 'datasource' and m['backend'] is True
+          assert m['executable'] == 'gpx_zenmesh-zenmeerkat-datasource'
+          print('plugin.json ok:', m['id'], m['info']['version'])
+          EOF
+          head -1 grafana-plugin/dist/module.js | grep -q '^define('
+          test -x grafana-plugin/dist/gpx_zenmesh-zenmeerkat-datasource_linux_amd64
+          echo "plugin dist assembled: module.js + gpx binary + manifest"
+      # THE CONTRACT GATE: the plugin's decode is differential-tested
+      # against the CLI oracle and consumes the canonical schema golden —
+      # a datasource that drifted from the queues it must render refuses
+      # here, before any release.
+      - name: Differential + conformance battery
+        run: go test ./internal/grafanads/ ./internal/correlate/ -count=1
+
   docker:
     name: Image + in-container battery + SBOM + vuln scan
     runs-on: ubuntu-latest
