@@ -56,7 +56,7 @@ RUN CGO_ENABLED=1 go build -tags correlateplugin -trimpath -o /out/zen-meerkat-c
 # clusters that pull from a private registry. Same recipe both ways
 # (esbuild module + gpx backend per arch), so the zip and the image
 # cannot drift.
-FROM node:22-alpine AS grafana-ds-frontend
+FROM node:26-alpine AS grafana-ds-frontend
 WORKDIR /build
 COPY grafana-plugin/package.json grafana-plugin/package-lock.json ./
 # the lockfile pins the frontend dependency tree (supply-chain law: the
