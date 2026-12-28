@@ -188,6 +188,30 @@ The image is multi-stage (`golang:1.27-alpine` builder, non-root
 generation from the committing HEAD via `VCS_REVISION` (container builds have
 no `.git`; a plain build would honestly report `unknown-generation`).
 
+## The Grafana dashboard — KEV action queues
+
+A ready-made Grafana dashboard + a small backend datasource plugin ship
+with the repo: the three `kev list` queues (KEV ranked / **no-fix —
+workaround** / **fixable — upgrade**) as tables, joined from Trivy
+Operator VulnerabilityReports against the CISA KEV catalog and EPSS by
+the optional correlation module.
+
+```bash
+# the datasource plugin: unpack the release zip into the plugins dir
+# (or run the pre-installed image ghcr.io/zenmesh/zen-meerkat-grafana:<version>)
+python3 scripts/verify_release.py <version>     # verify the zip + signature + SBOM anonymously
+# then import examples/observability/grafana-zen-meerkat-overview.json
+# and point the Zen Meerkat datasource at the correlation module's API
+```
+
+The dashboard is honest about its state (an empty queue renders empty;
+an unreachable module errors; a not-ready module names its state), and
+the SCOPE panel carries the boundaries: a CVE missing can mean an
+undetected package — never that none exist; FIXED IN is scanner-sourced;
+the collector freshness is the trust gate. Full details:
+[grafana-plugin/README.md](grafana-plugin/README.md) and
+[examples/observability/README.md](examples/observability/README.md).
+
 ## Configuration
 
 | Variable | Default | Description |
