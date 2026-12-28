@@ -551,9 +551,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Import the chart signing key (the private keyring helm signs with)
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/chart-keys && chmod 700 /tmp/chart-keys
+          printf '%s' "$SIGNING_KEY" | gpg --batch --import
+          # helm's provenance loader reads a BINARY keyring (not the gpg
+          # keybox), so export the just-imported secret key into the legacy
+          # ring file the signing step passes to --keyring. The export is
+          # written with 0600 and removed with its directory at job end.
+          gpg --export-secret-keys 19C422DFAAEC28CCFFAB80E04ABB38503623CC46 > /tmp/chart-keys/secring.gpg
+          chmod 600 /tmp/chart-keys/secring.gpg
+          gpg --batch --fingerprint 19C422DFAAEC28CCFFAB80E04ABB38503623CC46
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.16.3
+          version: v3.20.0
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -590,11 +604,23 @@ jobs:
         run: python3 scripts/guard_retired_tokens.py
       - name: Documented tokens derive from source/chart (chart packaging gate)
         run: python3 scripts/guard_doc_tokens.py
-      - name: Package and publish public chart candidate
+      - name: Package, sign and publish public chart candidate
+        env:
+          SIGNING_PASSPHRASE: ${{ secrets.SIGNING_PASSPHRASE }}
         run: |
           set -euo pipefail
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          helm package ./deploy/helm/zen-meerkat -d /tmp/chart-out
+          # The passphrase reaches helm through a 0600 temp file, never an
+          # argv or an env exposed to child processes, and is removed before
+          # the step returns.
+          PASSFILE="$(mktemp)"
+          chmod 600 "$PASSFILE"
+          printf '%s' "$SIGNING_PASSPHRASE" > "$PASSFILE"
+          trap 'rm -f "$PASSFILE"' EXIT
+          helm package ./deploy/helm/zen-meerkat \
+            --sign --key "zen@zen-mesh.io" --keyring /tmp/chart-keys/secring.gpg --passphrase-file "$PASSFILE" \
+            -d /tmp/chart-out
+          test -f "/tmp/chart-out/zen-meerkat-$VERSION.tgz.prov" || { echo "::error::provenance file missing after signed package"; exit 1; }
           helm push "/tmp/chart-out/zen-meerkat-$VERSION.tgz" oci://ghcr.io/zenmesh/charts
           cd /tmp/chart-out
           sha256sum "zen-meerkat-$VERSION.tgz" > "zen-meerkat-$VERSION.tgz.sha256"
@@ -625,6 +651,18 @@ jobs:
           python3 scripts/push-artifacthub-metadata.py \
             ghcr.io/zenmesh/charts/zen-meerkat docs/artifacthub-repo.yml \
             "$GITHUB_ACTOR" "$GH_TOKEN"
+      - name: Verify the published chart signature the way a stranger would
+        run: |
+          set -euo pipefail
+          helm show chart "oci://ghcr.io/zenmesh/charts/zen-meerkat" --version "$VERSION"
+          # A fresh keyring holding ONLY the public key committed to this
+          # repository, verifying the signature the registry actually serves.
+          export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+          gpg --batch --import docs/chart-signing-public.asc
+          gpg --export 19C422DFAAEC28CCFFAB80E04ABB38503623CC46 > "$GNUPGHOME/pubring.gpg"
+          helm pull --verify --keyring "$GNUPGHOME/pubring.gpg" \
+            "oci://ghcr.io/zenmesh/charts/zen-meerkat" --version "$VERSION"
+          echo "Signed provenance verified (helm pull --verify): oci://ghcr.io/zenmesh/charts/zen-meerkat --version $VERSION" >> "$GITHUB_STEP_SUMMARY"
       - name: Create release and attach chart with checksum and SBOM
         run: |
           set -euo pipefail
@@ -660,6 +698,6 @@ jobs:
           # release into a DRAFT — the re-run re-publishes it with this
           # run's assets; a fresh create is already published (a no-op)
           gh release edit "$RELEASE_TAG" --draft=false
-          gh release upload --clobber "$RELEASE_TAG" "/tmp/chart-out/zen-meerkat-$VERSION.tgz" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.sha256" /tmp/chart-out/index.yaml /tmp/chart-out/artifacthub-repo.yml /tmp/sbom.spdx.json
+          gh release upload --clobber "$RELEASE_TAG" "/tmp/chart-out/zen-meerkat-$VERSION.tgz" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.prov" "/tmp/chart-out/zen-meerkat-$VERSION.tgz.sha256" /tmp/chart-out/index.yaml /tmp/chart-out/artifacthub-repo.yml /tmp/sbom.spdx.json
           echo "Public Helm repository: https://github.com/$GITHUB_REPOSITORY/releases/latest/download" >> "$GITHUB_STEP_SUMMARY"
           echo "Chart: oci://ghcr.io/zenmesh/charts/zen-meerkat version $VERSION" >> "$GITHUB_STEP_SUMMARY"

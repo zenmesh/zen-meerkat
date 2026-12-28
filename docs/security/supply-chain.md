@@ -10,6 +10,7 @@ commit:
 | SPDX SBOM | attached to the GitHub release (`sbom.spdx.json`) | generated **from the published digest** and attested keylessly to that digest |
 | Helm chart | `oci://ghcr.io/zenmesh/charts/zen-meerkat:<version>` + `index.yaml` on the release | values rebound at package time to the exact image digest — an install resolves to precisely the released image |
 | Chart checksum | `<chart>.tgz.sha256` on the release | — |
+| Chart provenance (PGP) | `<chart>.tgz.prov` beside the chart (OCI artifact `<chart>:<version>.prov` + the release asset), from 0.2.12 on | signature verified in-workflow (`helm pull --verify`) against the published key — [chart signing](chart-signing.md) |
 | Build provenance | GHCR attestations (buildx provenance) | tagged commit |
 
 ## Toolchain law
