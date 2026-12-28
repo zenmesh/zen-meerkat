@@ -172,6 +172,12 @@ cosign verify \
   ghcr.io/zenmesh/zen-meerkat@<digest>
 ```
 
+Chart versions from 0.2.12 on are also PGP-signed: the provenance file
+ships beside the chart on the OCI artifact and the release assets, and
+`helm pull --verify` checks it against the published signing key. See
+[docs/security/chart-signing.md](docs/security/chart-signing.md) for the
+fingerprint and the verification commands.
+
 See [docs/security/supply-chain.md](docs/security/supply-chain.md) for the
 full artifact inventory and verification steps.
 

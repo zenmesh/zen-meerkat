@@ -38,6 +38,9 @@ annotations:
     - kind: security
       description: "Release images are signed keylessly (Sigstore OIDC, identity constrained to this repository's release workflow) and the release fails if the signature is missing; an SPDX SBOM is attested to the published image digest."
   artifacthub.io/license: Apache-2.0
+  artifacthub.io/signKey: |
+    fingerprint: 19C422DFAAEC28CCFFAB80E04ABB38503623CC46
+    url: https://raw.githubusercontent.com/zenmesh/zen-meerkat/main/docs/chart-signing-public.asc
   artifacthub.io/links: |
     - name: source code
       url: https://github.com/zenmesh/zen-meerkat
