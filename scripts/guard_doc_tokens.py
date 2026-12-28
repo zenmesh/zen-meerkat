@@ -7,9 +7,11 @@ this one derives the ALLOWED vocabulary from the actual surfaces and
 flags anything documented that is not real:
 
   - every backticked UPPER_CASE token in a doc must appear verbatim in
-    the tracked Go sources (string literals / identifiers) or the
-    Dockerfile (ARG/ENV names) — an env var, state name or build token
-    that the code never heard of cannot be documented;
+    the tracked Go sources (string literals / identifiers), the
+    Dockerfile (ARG/ENV names), or the tracked GitHub Actions workflows
+    (`secrets.NAME` consumers — the credential surfaces CI actually
+    uses) — an env var, state name or build token that no real surface
+    defines cannot be documented;
   - every `--set a.b.c` in a doc must be a real key path in the chart's
     values.yaml — a phantom value (the SQL-era `database.*` class)
     cannot be documented;
@@ -62,6 +64,12 @@ def source_vocabulary() -> set[str]:
                 r"^\s*(?:ARG|ENV)\s+([A-Za-z_][A-Za-z0-9_]*)",
                 path.read_text(encoding="utf-8", errors="replace"), re.M):
             vocab.add(m.group(1))
+    # the GitHub Actions secrets the workflows actually consume — a
+    # documented secret must be consumed by a tracked workflow, exactly
+    # like a documented env var must be read by the binary
+    for path in tracked(".github/workflows/*.yml"):
+        vocab.update(re.findall(r"secrets\.([A-Z][A-Z0-9_]+)",
+                                path.read_text(encoding="utf-8", errors="replace")))
     return vocab
 
 
