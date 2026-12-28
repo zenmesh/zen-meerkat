@@ -83,7 +83,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath -ldflags '-
 
 # The base is DIGEST-PINNED (the same supply-chain law as the builder
 # image): the released grafana variant is exactly this Grafana build.
-FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101 AS grafana-ds
+FROM grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7 AS grafana-ds
 # TARGETARCH must be re-declared per stage (ARG scope); buildx overrides
 ARG TARGETARCH=amd64
 # The plugin lives at /opt/grafana-plugins, NOT /var/lib/grafana/plugins:
