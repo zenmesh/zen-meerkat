@@ -109,3 +109,26 @@ Every public demo GIF follows the zen-cleaner GIF:
 - **Real data only**: real clusters, real feeds, live outputs. Any cut
   (setup, long waits) is disclosed in the caption. A demo that shows
   port-forwards or personal hostnames does not ship.
+
+## Chart signing — the release-critical configuration
+
+The chart publication is PGP-signed (automated; the steps live in the
+release/chart workflows and are load-bearing — removing them publishes
+unsigned charts and drops the Artifact Hub signed badge):
+
+- **Secrets**: `SIGNING_KEY` (armored private key) + `SIGNING_PASSPHRASE`.
+  A missing secret fails the workflow at the import step — it is never a
+  reason to skip signing.
+- **The key**: RSA 4096 sign-only, uid `Zen Mesh Chart Signing <zen@zen-mesh.io>`,
+  fingerprint `19C422DFAAEC28CCFFAB80E04ABB38503623CC46` (fleet-wide — the
+  same key signs the sibling OSS chart). Public half: committed
+  `docs/chart-signing-public.asc`, keyserver.ubuntu.com, and
+  https://www.zen-mesh.io/chart-signing-public.asc. The private half lives
+  in encrypted custody outside CI — never commit it, never print it.
+- **The gotchas** (they fail confusingly when "simplified"): helm reads a
+  BINARY legacy keyring (`gpg --export-secret-keys` — not the armored
+  export, not the keybox); `helm package --key` matches uid strings, not
+  hex ids; helm must be >= 3.18 for the OCI provenance push.
+- **Verify a release**: `helm pull --verify` per
+  `docs/security/chart-signing.md`; the workflows already gate on it.
+- Full mechanics and the rotation procedure: RELEASING.md "Chart signing".

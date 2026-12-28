@@ -26,6 +26,12 @@ Releases are fully automated and gated — there is no manual publish path:
    extracted structurally — a breaking change recorded in the changelog
    reaches the release page by construction, not by memory. A tag whose
    version has no CHANGELOG.md section REFUSES.
+6. The chart job packages the chart PGP-signed (`helm package --sign`),
+   pushes the provenance file beside the chart (the OCI artifact
+   `zen-meerkat:<version>.prov`), attaches `zen-meerkat-<version>.tgz.prov`
+   to the release assets, and verifies the published signature with a fresh
+   keyring built from the committed public key (`helm pull --verify`) before
+   the run reports success. Active from chart 0.2.12.
 
 ## Two drift gates ride every release
 
@@ -57,6 +63,48 @@ schema migrations since 0.2.0); rolling back the binary requires no
 storage rollback.
 
 ## Nothing publishes before its gate
+
+## Chart signing (automated since chart 0.2.12)
+
+Every published chart version is PGP-signed at packaging time. The signing
+steps in the release workflow's `chart` job are load-bearing: removing them
+publishes unsigned charts and the Artifact Hub listing loses its signed badge.
+
+**Configuration (what makes it work):**
+
+- GitHub Actions secrets: `SIGNING_KEY` (the armored private key) and
+  `SIGNING_PASSPHRASE`. Both must exist before a release; a missing secret
+  fails the workflow at the import step.
+- The signing key: RSA 4096 sign-only, uid `Zen Mesh Chart Signing <zen@zen-mesh.io>`,
+  fingerprint `19C422DFAAEC28CCFFAB80E04ABB38503623CC46` — the same fleet-wide
+  chart-signing key the zen-cleaner chart uses. The public half is committed at
+  `docs/chart-signing-public.asc`, published on keyserver.ubuntu.com and at
+  https://www.zen-mesh.io/chart-signing-public.asc; Chart.yaml's
+  `artifacthub.io/signKey` annotation points Artifact Hub at it.
+- The private half is held outside CI in encrypted custody (a zen-lock
+  AGE-sealed artifact held by the maintainers). It is never committed, never
+  printed, and never appears in logs.
+- helm must be >= 3.18 (the workflow pins v3.20.0): the OCI provenance upload
+  rides `helm push`, and `helm pull --verify` fetches the `.prov` on pull.
+
+**Mechanics the workflow depends on (do not "simplify" these):**
+
+- helm's provenance loader reads a BINARY legacy keyring — the import step
+  runs `gpg --export-secret-keys <fingerprint> > secring.gpg` after the import;
+  the armored export and the gpg keybox both fail with "private key not found".
+- `helm package --key` matches against uid strings (contains-match) — the
+  workflow passes `--key "zen@zen-mesh.io"`, not a hex id or fingerprint.
+- The passphrase reaches helm only through a 0600 temp file deleted before the
+  step returns — never argv, never an env exposed to child processes.
+
+**Key rotation:** generate the successor, update both repos'
+`artifacthub.io/signKey` annotations and their committed public key copies,
+push the new public key to keyserver.ubuntu.com and the website, rotate the
+repo secrets, re-seal the custody artifact, and cut a new chart version. Old
+chart versions remain verifiable with the old key only if the old public key
+stays reachable (the keyserver retains it; keyservers do not delete).
+
+Full verification instructions for operators: `docs/security/chart-signing.md`.
 
 A failed gate leaves no image, no release, no tag mutation. The tag
 itself stays; fix forward and push the tag's commit again (delete and
